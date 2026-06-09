@@ -1,0 +1,731 @@
+#!/usr/bin/env bash
+#
+# install-pi - Pi.dev setup orchestrator
+#
+# sets up guardrails, and generates AGENTS.md.
+#
+# Usage:
+#
+# Options:
+#   --force         Overwrite existing settings and AGENTS.md
+#   --skip-secrets  Skip secret management setup
+#
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SETUP_DIR="$(dirname "$SCRIPT_DIR")"
+TEMPLATE_DIR="$SETUP_DIR/templates"
+CONFIG_DIR="$SETUP_DIR/config"
+
+# Determine project root (git root or cwd)
+if git rev-parse --show-toplevel &>/dev/null 2>&1; then
+  PROJECT_ROOT="$(git rev-parse --show-toplevel)"
+else
+  PROJECT_ROOT="$PWD"
+fi
+
+# Defaults
+FORCE=false
+SKIP_SECRETS=false
+SKIP_ENGRAM=false
+DRY_RUN=false
+UNINSTALL=false
+MISSING_BREW=()
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Parse arguments
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --force) FORCE=true; shift ;;
+    --skip-secrets) SKIP_SECRETS=true; shift ;;
+    --skip-engram) SKIP_ENGRAM=true; shift ;;
+    --dry-run) DRY_RUN=true; shift ;;
+    --uninstall) UNINSTALL=true; shift ;;
+    -h|--help)
+      echo "Usage: bin/install-pi [OPTIONS]"
+      echo ""
+      echo "Options:"
+      echo "  --force         Overwrite existing settings (AGENTS.md still prompts)"
+      echo "  --skip-secrets  Skip secret management setup"
+      echo "  --skip-engram   Skip engram binary installation"
+      echo "  --dry-run       Show what would be done without doing it"
+      echo "  --uninstall     Uninstall all PACKAGES and exit"
+      echo "  -h, --help      Show this help"
+      exit 0
+      ;;
+    *) echo "Unknown option: $1"; exit 1 ;;
+  esac
+done
+
+# Logging
+log() { echo -e "${BLUE}[pi-install]${NC} $1"; }
+ok() { echo -e "${GREEN}[ok]${NC} $1"; }
+warn() { echo -e "${YELLOW}[warn]${NC} $1"; }
+fail() { echo -e "${RED}[fail]${NC} $1"; exit 1; }
+
+# ============================================================================
+# Prerequisite Checks
+# ============================================================================
+
+log "Checking prerequisites..."
+
+# Node.js
+if ! command -v node &>/dev/null; then
+  fail "Node.js not found. Install from https://nodejs.org"
+fi
+NODE_VER=$(node -v)
+ok "Node.js $NODE_VER"
+
+# npm
+if ! command -v npm &>/dev/null; then
+  fail "npm not found"
+fi
+NPM_VER=$(npm -v)
+ok "npm $NPM_VER"
+
+# Pi CLI
+if ! command -v pi &>/dev/null; then
+  warn "pi CLI not found. Installing..."
+  if [[ "$DRY_RUN" == "false" ]]; then
+    npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+    if ! command -v pi &>/dev/null; then
+      fail "pi install failed. Install manually: npm install -g --ignore-scripts @earendil-works/pi-coding-agent"
+    fi
+  else
+    log "[dry-run] Would install pi CLI"
+  fi
+fi
+PI_VER=$(pi --version 2>/dev/null || echo "unknown")
+ok "pi CLI $PI_VER"
+
+  if ! command -v python3 &>/dev/null; then
+    warn "Python 3 not found. Some agents may require Python."
+  else
+    PY_VER=$(python3 --version 2>&1 | awk '{print $2}')
+    ok "Python $PY_VER"
+    if ! command -v pip3 &>/dev/null && ! command -v pip &>/dev/null; then
+      warn "pip not found. Python dependencies may not install automatically."
+      MISSING_BREW+=(python)
+    fi
+  fi
+
+
+# gh CLI
+if ! command -v gh &>/dev/null; then
+  warn "gh CLI not found."
+  GH_AVAILABLE=false
+  MISSING_BREW+=(gh)
+else
+  ok "gh CLI $(gh --version | awk '{print $3}')"
+  GH_AVAILABLE=true
+fi
+
+# rg (ripgrep)
+if ! command -v rg &>/dev/null; then
+  warn "ripgrep (rg) not found."
+  MISSING_BREW+=(ripgrep)
+else
+  ok "ripgrep $(rg --version | head -1 | awk '{print $2}')"
+fi
+
+# jq
+if ! command -v jq &>/dev/null; then
+  warn "jq not found."
+  MISSING_BREW+=(jq)
+else
+  ok "jq $(jq --version 2>&1)"
+fi
+
+# lsd (structured ls replacement)
+if ! command -v lsd &>/dev/null; then
+  warn "lsd not found."
+  MISSING_BREW+=(lsd)
+else
+  ok "lsd $(lsd --version 2>&1 | head -1)"
+fi
+
+# fd (structured find replacement)
+if ! command -v fd &>/dev/null; then
+  warn "fd not found."
+  MISSING_BREW+=(fd)
+else
+  ok "fd $(fd --version 2>&1)"
+fi
+
+# xh (structured HTTP client, replacement for curl)
+if ! command -v xh &>/dev/null; then
+  warn "xh not found."
+  MISSING_BREW+=(xh)
+else
+  ok "xh $(xh --version 2>&1 | head -1)"
+fi
+
+# procs (structured ps replacement)
+if ! command -v procs &>/dev/null; then
+  warn "procs not found."
+  MISSING_BREW+=(procs)
+else
+  ok "procs $(procs --version 2>&1)"
+fi
+
+# dust (structured du replacement)
+if ! command -v dust &>/dev/null; then
+  warn "dust not found."
+  MISSING_BREW+=(du-dust)
+else
+  ok "dust $(dust --version 2>&1)"
+fi
+
+# yq (YAML processor, companion to jq)
+if ! command -v yq &>/dev/null; then
+  warn "yq not found."
+  MISSING_BREW+=(yq)
+else
+  ok "yq $(yq --version 2>&1)"
+fi
+
+# miller (cross-format data processor: CSV, JSON, JSONL)
+if ! command -v mlr &>/dev/null; then
+  warn "miller (mlr) not found."
+  MISSING_BREW+=(miller)
+else
+  ok "miller $(mlr --version 2>&1)"
+fi
+
+# dasel (cross-format data selector: JSON, YAML, TOML, XML)
+if ! command -v dasel &>/dev/null; then
+  warn "dasel not found."
+  MISSING_BREW+=(dasel)
+else
+  ok "dasel $(dasel version 2>&1)"
+fi
+
+# qsv (CSV processor with structured output; fork of xsv)
+if ! command -v qsv &>/dev/null; then
+  warn "qsv not found."
+  MISSING_BREW+=(qsv)
+else
+  ok "qsv $(qsv --version 2>&1)"
+fi
+
+# tokei (code statistics with structured output)
+if ! command -v tokei &>/dev/null; then
+  warn "tokei not found."
+  MISSING_BREW+=(tokei)
+else
+  ok "tokei $(tokei --version 2>&1)"
+fi
+
+# scc (code counter with structured output)
+if ! command -v scc &>/dev/null; then
+  warn "scc not found."
+  MISSING_BREW+=(scc)
+else
+  ok "scc $(scc --version 2>&1)"
+fi
+
+# hyperfine (benchmarking with structured output)
+if ! command -v hyperfine &>/dev/null; then
+  warn "hyperfine not found."
+  MISSING_BREW+=(hyperfine)
+else
+  ok "hyperfine $(hyperfine --version 2>&1)"
+fi
+
+# ============================================================================
+# Package Installation
+# ============================================================================
+
+log "Installing required packages..."
+
+PACKAGES_FILE="$CONFIG_DIR/packages"
+if [[ ! -f "$PACKAGES_FILE" ]]; then
+  fail "Package list not found: $PACKAGES_FILE"
+fi
+mapfile -t PACKAGES < <(grep -v '^\s*#' "$PACKAGES_FILE" | grep -v '^\s*$')
+
+# If --uninstall was requested, do only uninstall of the PACKAGES and exit.
+if [[ "${UNINSTALL}" == "true" ]]; then
+  log "Uninstalling packages..."
+  for pkg in "${PACKAGES[@]}"; do
+    if [[ "${DRY_RUN}" == "true" ]]; then
+      log "[dry-run] Would uninstall $pkg"
+      continue
+    fi
+
+    if pi list 2>/dev/null | grep -q "$pkg"; then
+      log "Uninstalling $pkg..."
+      if pi uninstall "$pkg" 2>/dev/null; then
+        ok "Uninstalled $pkg"
+      else
+        warn "Failed to uninstall $pkg - you may need to remove manually"
+      fi
+    else
+      warn "$pkg not installed"
+    fi
+  done
+  exit 0
+fi
+
+for pkg in "${PACKAGES[@]}"; do
+  if [[ "${DRY_RUN}" == "true" ]]; then
+    log "[dry-run] Would install $pkg"
+    continue
+  fi
+
+  # Check if already installed
+  if pi list 2>/dev/null | grep -q "$pkg"; then
+    ok "$pkg (already installed)"
+  else
+    log "Installing $pkg..."
+    if pi install "npm:$pkg" 2>/dev/null; then
+      ok "$pkg"
+    else
+      warn "Failed to install $pkg - you may need to install manually"
+    fi
+  fi
+done
+
+# ===========================================================================
+# Support tools for pi-agent-browser-native
+# Needs agent-browser and ffmpeg
+# ==========================================================================
+if ! command -v agent-browser &>/dev/null; then
+  warn "agent-browser not found. Installing."
+  npm install -g agent-browser
+  ok "Installed agent-browser $(agent-browser --version 2>&1)"
+  agent-browser install
+  ok "Installed agent-browser native dependencies"
+else
+  ok "agent-browser $(agent-browser --version 2>&1)"
+fi
+if ! command -v ffmpeg &>/dev/null; then
+  warn "ffmpeg not found. pi-agent-browser-native may not work properly."
+  MISSING_BREW+=(ffmpeg)
+else
+  ok "ffmpeg $(ffmpeg -version | head -n 1)"
+fi
+
+# ============================================================================
+# Provider Configuration
+# ============================================================================
+
+log "Configuring providers..."
+
+# GitHub Copilot is a subscription provider in pi.dev.
+# Authentication is done via /login inside the pi interactive session (OAuth flow).
+# gh auth login sets up GitHub credentials, which pi's Copilot provider can use.
+# The settings.json "defaultProvider": "copilot" tells pi to prefer Copilot.
+
+if [[ "$GH_AVAILABLE" == "true" ]]; then
+  if gh auth status &>/dev/null 2>&1; then
+    ok "GitHub authenticated via gh"
+  else
+    echo ""
+    echo "GitHub Copilot is the primary provider (OAuth, no API key)."
+    echo "GitHub authentication is required."
+    echo ""
+    read -p "Would you like to authenticate with GitHub now? [Y/n] " -n 1 -r
+    echo ""
+    if [[ $REPLY =~ ^[Nn]$ ]]; then
+      warn "Skipping GitHub authentication. You can set it up later with: gh auth login"
+    else
+      log "Starting GitHub authentication..."
+      if gh auth login --hostname github.com --git-protocol https; then
+        ok "GitHub authentication successful"
+      else
+        warn "GitHub authentication failed. You can retry with: gh auth login"
+      fi
+    fi
+  fi
+else
+  warn "gh CLI not found. GitHub Copilot setup skipped."
+fi
+
+# ============================================================================
+# Settings Generation
+# ============================================================================
+
+log "Generating pi settings..."
+
+PI_AGENT_DIR="$HOME/.pi/agent"
+SETTINGS_FILE="$PI_AGENT_DIR/settings.json"
+
+if [[ -f "$SETTINGS_FILE" && "$FORCE" == "false" ]]; then
+  warn "Settings file exists: $SETTINGS_FILE"
+  warn "Use --force to overwrite, or merge manually."
+else
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would write $SETTINGS_FILE"
+  else
+    mkdir -p "$PI_AGENT_DIR"
+    cp "$CONFIG_DIR/settings.json" "$SETTINGS_FILE"
+    ok "Settings written to $SETTINGS_FILE"
+  fi
+fi
+
+# ============================================================================
+# MCP Configuration
+# ============================================================================
+
+log "Configuring MCP servers..."
+
+MCP_FILE="$PI_AGENT_DIR/mcp.json"
+if [[ "$DRY_RUN" == "true" ]]; then
+  log "[dry-run] Would merge $TEMPLATE_DIR/mcp.json into $MCP_FILE"
+else
+  mkdir -p "$PI_AGENT_DIR"
+  if [[ -f "$MCP_FILE" ]]; then
+    # Merge: template servers overwrite matching keys, others preserved
+    if jq -e '.' "$TEMPLATE_DIR/mcp.json" >/dev/null 2>&1; then
+      jq -s '.[0] * .[1]' "$MCP_FILE" "$TEMPLATE_DIR/mcp.json" > "$MCP_FILE.tmp" \
+        && mv "$MCP_FILE.tmp" "$MCP_FILE"
+      ok "MCP config merged from template into $MCP_FILE"
+    else
+      warn "Template templates/mcp.json is invalid JSON, skipping merge"
+    fi
+  else
+    cp "$TEMPLATE_DIR/mcp.json" "$MCP_FILE"
+    ok "MCP config written to $MCP_FILE"
+  fi
+fi
+
+# ============================================================================
+# Secrets Management
+# ============================================================================
+
+if [[ "$SKIP_SECRETS" == "false" ]]; then
+  log "Setting up secret management..."
+
+  SECRETS_DIR="$HOME/.pi/secrets"
+
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would check for OPENROUTER_API_KEY"
+  else
+    mkdir -p "$SECRETS_DIR"
+    chmod 700 "$SECRETS_DIR"
+
+    if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
+      if [[ -f "$SECRETS_DIR/openrouter.key" ]]; then
+        ok "OpenRouter key found in $SECRETS_DIR/openrouter.key"
+      else
+        warn "No OPENROUTER_API_KEY found."
+        echo "  To configure OpenRouter as secondary provider:"
+        echo "  1. Get API key from https://openrouter.ai/keys"
+        echo "  2. Export: export OPENROUTER_API_KEY='your-key'"
+        echo "  3. Or store: echo 'your-key' > $SECRETS_DIR/openrouter.key && chmod 600 $SECRETS_DIR/openrouter.key"
+      fi
+    else
+      ok "OPENROUTER_API_KEY is set"
+    fi
+  fi
+fi
+
+# ============================================================================
+# Agent Directories & Extensions
+# ============================================================================
+
+log "Setting up agent directories..."
+
+SKILLS_DIR="$PI_AGENT_DIR/skills"
+EXTENSIONS_DIR="$PI_AGENT_DIR/extensions"
+
+if [[ "$DRY_RUN" == "true" ]]; then
+  log "[dry-run] Would create $SKILLS_DIR and $EXTENSIONS_DIR"
+else
+  mkdir -p "$SKILLS_DIR" "$EXTENSIONS_DIR"
+  touch "$SKILLS_DIR/.gitkeep" "$EXTENSIONS_DIR/.gitkeep"
+  ok "Agent directories: $PI_AGENT_DIR/{skills,extensions}"
+fi
+
+# ============================================================================
+# Install Extensions
+# ============================================================================
+
+log "Installing extensions..."
+
+EXTENSIONS_SRC="$SETUP_DIR/extensions"
+
+if [[ -d "$EXTENSIONS_SRC" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would copy extensions from $EXTENSIONS_SRC to $EXTENSIONS_DIR"
+  else
+    # Copy each extension directory
+    for ext_dir in "$EXTENSIONS_SRC"/*/; do
+      [[ -d "$ext_dir" ]] || continue
+      ext_name="$(basename "$ext_dir")"
+      
+      # Skip if already exists (unless --force)
+      if [[ -d "$EXTENSIONS_DIR/$ext_name" ]] && [[ "$FORCE" != "true" ]]; then
+        warn "Extension '$ext_name' already exists, skipping (use --force to overwrite)"
+        continue
+      fi
+      
+      # Install npm dependencies if package.json exists
+      if [[ -f "$ext_dir/package.json" ]]; then
+        log "Installing dependencies for $ext_name..."
+        (cd "$ext_dir" && npm install --silent 2>/dev/null) || warn "npm install failed for $ext_name"
+      fi
+      
+      # Copy extension
+      cp -r "$ext_dir" "$EXTENSIONS_DIR/$ext_name"
+      ok "Extension: $ext_name"
+    done
+  fi
+else
+  warn "No extensions directory found at $EXTENSIONS_SRC"
+fi
+
+# ============================================================================
+# Install Skills
+# ============================================================================
+
+log "Installing skills..."
+
+SKILLS_SRC="$TEMPLATE_DIR/skills"
+
+if [[ -d "$SKILLS_SRC" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would copy skills from $SKILLS_SRC to $SKILLS_DIR"
+  else
+    for skill_dir in "$SKILLS_SRC"/*/; do
+      [[ -d "$skill_dir" ]] || continue
+      skill_name="$(basename "$skill_dir")"
+
+      if [[ -d "$SKILLS_DIR/$skill_name" ]] && [[ "$FORCE" != "true" ]]; then
+        warn "Skill '$skill_name' already exists, skipping (use --force to overwrite)"
+        continue
+      fi
+
+      cp -r "$skill_dir" "$SKILLS_DIR/$skill_name"
+      ok "Skill: $skill_name"
+    done
+  fi
+else
+  warn "No skills directory found at $SKILLS_SRC"
+fi
+
+# ============================================================================
+# Engram Binary Installation
+# ============================================================================
+
+if [[ "$SKIP_ENGRAM" == "false" ]]; then
+  log "Installing engram binary..."
+
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would install engram binary"
+  else
+    # Check if already installed
+    if command -v engram &>/dev/null; then
+      ok "engram already installed: $(engram --version 2>/dev/null || echo 'unknown version')"
+    else
+      # Try Homebrew first (macOS/Linux)
+      if command -v brew &>/dev/null; then
+        log "Installing engram via Homebrew..."
+        if brew install gentleman-programming/tap/engram 2>/dev/null; then
+          ok "engram installed via Homebrew"
+        else
+          warn "Homebrew install failed. Trying binary download..."
+          # Fallback to binary download
+          ARCH=$(uname -m)
+          if [[ "$ARCH" == "arm64" ]]; then
+            ARCH="aarch64"
+          fi
+          OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+          BINARY_URL="https://github.com/Gentleman-Programming/engram/releases/latest/download/engram-${OS}-${ARCH}"
+          
+          if curl -sfL "$BINARY_URL" -o /usr/local/bin/engram 2>/dev/null; then
+            chmod +x /usr/local/bin/engram
+            ok "engram installed via binary download"
+          else
+            warn "Failed to install engram binary. Install manually:"
+            echo "  brew install gentleman-programming/tap/engram"
+            echo "  # Or download from: https://github.com/Gentleman-Programming/engram/releases"
+          fi
+        fi
+      else
+        # No Homebrew, try binary download directly
+        log "Installing engram via binary download..."
+        ARCH=$(uname -m)
+        if [[ "$ARCH" == "arm64" ]]; then
+          ARCH="aarch64"
+        fi
+        OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+        BINARY_URL="https://github.com/Gentleman-Programming/engram/releases/latest/download/engram-${OS}-${ARCH}"
+        
+        if curl -sfL "$BINARY_URL" -o /usr/local/bin/engram 2>/dev/null; then
+          chmod +x /usr/local/bin/engram
+          ok "engram installed via binary download"
+        else
+          warn "Failed to install engram binary. Install manually:"
+          echo "  # Install Homebrew: https://brew.sh"
+          echo "  # Then: brew install gentleman-programming/tap/engram"
+          echo "  # Or download from: https://github.com/Gentleman-Programming/engram/releases"
+        fi
+      fi
+    fi
+    
+    # Initialize engram MCP config if binary is available
+    if command -v engram &>/dev/null; then
+      log "Initializing engram MCP configuration..."
+      PI_ENGRAM_BIN="$HOME/.pi/agent/npm/node_modules/.bin/pi-engram"
+      if [[ -x "$PI_ENGRAM_BIN" ]] && "$PI_ENGRAM_BIN" init 2>/dev/null; then
+        ok "engram MCP config initialized"
+      else
+        warn "pi-engram init failed. You may need to run it manually after restart."
+      fi
+    fi
+  fi
+fi
+
+# ============================================================================
+# AGENTS.md Generation
+# ============================================================================
+
+log "Generating AGENTS.md..."
+
+AGENTS_FILE="$PI_AGENT_DIR/AGENTS.md"
+if [[ -f "$AGENTS_FILE" ]]; then
+  if [[ "$FORCE" == "true" ]]; then
+    warn "AGENTS.md exists: $AGENTS_FILE"
+    echo "  --force was set, but AGENTS.md is user-editable and may contain customizations."
+    read -p "  Overwrite AGENTS.md? [y/N] " -n 1 -r
+    echo ""
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+      if [[ "$DRY_RUN" == "true" ]]; then
+        log "[dry-run] Would overwrite $AGENTS_FILE"
+      else
+        cp "$TEMPLATE_DIR/AGENTS.md" "$AGENTS_FILE"
+        ok "AGENTS.md overwritten"
+      fi
+    else
+      warn "Keeping existing AGENTS.md"
+    fi
+  else
+    ok "AGENTS.md exists: $AGENTS_FILE (preserved)"
+  fi
+else
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would write $AGENTS_FILE"
+  else
+    mkdir -p "$(dirname "$AGENTS_FILE")"
+    cp "$TEMPLATE_DIR/AGENTS.md" "$AGENTS_FILE"
+    ok "AGENTS.md written to $AGENTS_FILE"
+  fi
+fi
+
+# ============================================================================
+# Verification
+# ============================================================================
+
+log "Running verification..."
+
+ERRORS=0
+
+# Check packages
+for pkg in "${PACKAGES[@]}"; do
+  if pi list 2>/dev/null | grep -q "$pkg"; then
+    ok "Package: $pkg"
+  else
+    warn "Package not installed: $pkg"
+    ((ERRORS++)) || true
+  fi
+done
+
+# Check settings
+if [[ -f "$SETTINGS_FILE" ]]; then
+  ok "Settings file exists"
+else
+  warn "Settings file missing: $SETTINGS_FILE"
+  ((ERRORS++)) || true
+fi
+
+
+# Check engram
+if [[ "$SKIP_ENGRAM" == "false" ]]; then
+  if command -v engram &>/dev/null; then
+    ok "engram binary installed"
+    # Check if engram server is running
+    if curl -sf http://127.0.0.1:7437/health &>/dev/null; then
+      ok "engram server running"
+    else
+      warn "engram server not running (start with: engram serve)"
+    fi
+  else
+    warn "engram binary not installed"
+    ((ERRORS++)) || true
+  fi
+fi
+
+# Check AGENTS.md
+if [[ -f "$AGENTS_FILE" ]]; then
+  ok "AGENTS.md exists"
+else
+  warn "AGENTS.md missing"
+  ((ERRORS++)) || true
+fi
+
+# Check recommended structured-output tools (not errors, just info)
+RECOMMENDED_TOOLS=(rg jq lsd fd xh procs dust yq mlr dasel qsv tokei scc hyperfine)
+MISSING_RECOMMENDED=()
+for tool in "${RECOMMENDED_TOOLS[@]}"; do
+  if ! command -v "$tool" &>/dev/null; then
+    MISSING_RECOMMENDED+=("$tool")
+  fi
+done
+if [[ ${#MISSING_RECOMMENDED[@]} -eq 0 ]]; then
+  ok "All recommended structured-output tools installed"
+else
+  warn "Missing recommended tools (optional, agents fall back to defaults): ${MISSING_RECOMMENDED[*]}"
+fi
+
+# ============================================================================
+# Summary
+# ============================================================================
+
+echo ""
+if [[ $ERRORS -eq 0 ]]; then
+  echo -e "${GREEN}Installation complete!${NC}"
+else
+  echo -e "${YELLOW}Installation complete with $ERRORS warning(s)${NC}"
+  echo "Review warnings above and fix manually."
+fi
+
+echo ""
+echo "Installed packages: ${#PACKAGES[@]}"
+echo ""
+echo "Configuration files:"
+echo "  Settings:  $SETTINGS_FILE"
+echo "  MCP:       $MCP_FILE"
+echo "  AGENTS.md: $AGENTS_FILE"
+echo "  Skills:    $SKILLS_DIR/"
+echo "  Extensions: $EXTENSIONS_DIR/"
+echo ""
+echo ""
+echo "Engram:"
+echo "  Binary: engram"
+echo "  Server: engram serve (port 7437)"
+echo "  Config: $MCP_FILE (mcpServers.engram)"
+echo ""
+echo "Default provider: GitHub Copilot (OAuth, no API key needed)"
+echo "Secondary: OpenRouter (set OPENROUTER_API_KEY or ~/.pi/secrets/openrouter.key)"
+echo ""
+echo "Next steps:"
+echo "  1. Start pi: pi"
+echo "  2. Authenticate Copilot: run /login inside pi, select GitHub Copilot"
+echo "  3. Start engram: engram serve"
+echo "  4. Verify: bin/verify-pi"
+
+if [[ ${#MISSING_BREW[@]} -gt 0 ]]; then
+  UNIQUE_BREW=($(printf '%s\n' "${MISSING_BREW[@]}" | sort -u))
+  echo ""
+  echo -e "${YELLOW}Missing CLI tools can be installed with:${NC}"
+  echo "  brew install ${UNIQUE_BREW[*]}"
+fi

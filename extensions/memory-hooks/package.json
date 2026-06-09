@@ -1,0 +1,16 @@
+{
+  "name": "memory-hooks",
+  "version": "1.0.0",
+  "description": "Automatic memory management for pi sessions",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "memory",
+    "consolidation",
+    "checkpoint"
+  ]
+}

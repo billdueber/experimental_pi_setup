@@ -1,0 +1,117 @@
+# AgentBridge Auto-Discovery Extension Plan
+# Auto-detect IntelliJ AgentBridge MCP server on Pi startup
+
+overview: >
+  A Pi extension that runs at session_start to automatically detect an
+  IntelliJ AgentBridge MCP server whose project matches the current
+  workspace, then write/merge the MCP config so Pi can use it without
+  manual setup.
+
+steps:
+  - id: determine-root
+    title: Determine project root
+    details: >
+      Shell out to `git rev-parse --show-toplevel`. If exit code != 0
+      (not a git repo), fall back to `process.cwd()`. Store the resolved
+      root path for comparison.
+
+  - id: scan-ports
+    title: Scan ports 8642-8662 for a live MCP server
+    details: >
+      For each port in the range, make an HTTP POST to
+      `http://127.0.0.1:{port}/mcp` with a JSON-RPC get_project_info
+      request: {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_project_info","arguments":{}}}
+      Use a short timeout (~500 ms per port) so the full scan finishes
+      in under ~10 seconds. Skip ports that connection-refuse or time out.
+
+  - id: parse-and-match
+    title: Parse and match the response
+    details: >
+      The response result.content[0].text contains lines like
+      "Path: /Users/foo/bar". Extract the Path value via regex.
+      Compare (case-sensitive, trailing-slash-normalized) against the
+      project root from step 1. If no match, continue scanning; if a
+      match is found, stop.
+
+  - id: write-config
+    title: Write/merge .pi/mcp.json
+    details: >
+      Read the existing .pi/mcp.json (if any); create it if absent.
+      Set or update the agentbridge entry under mcpServers with the
+      matched port, directTools list, and excludeTools list.
+      Merge with any existing keys so other MCP servers are preserved.
+      Write atomically (write to .pi/mcp.json.tmp, then rename).
+
+  - id: notify
+    title: Notify the user
+    details: >
+      On success: notify with the matched port. On no match found:
+      warn (non-blocking, no error). On write failure: error message
+      with reason.
+
+  - id: lifecycle
+    title: Extension registration and lifecycle
+    details: >
+      Place the extension at .pi/extensions/agentbridge-discover.ts
+      (project-local) or ~/.pi/agent/extensions/agentbridge-discover.ts
+      (global). Hook into session_start with reason "startup" so it
+      runs once per Pi launch. Gate behind ctx.isProjectTrusted()
+      before writing project-local files. Make scan-and-write async
+      and non-blocking.
+
+  - id: edge-cases
+    title: Edge cases to handle
+    details: >
+      Multiple matching ports: use the first match (lowest port).
+      Port scan in progress / IDE not ready: if no server found,
+      silently skip. Existing .pi/mcp.json with a different port:
+      overwrite (current IDE instance is authoritative). User override
+      of directTools: detect and preserve. Non-HTTP MCP server on a
+      port: catch non-JSON responses and skip.
+
+files:
+  - path: .pi/extensions/agentbridge-discover.ts
+    action: create
+    description: The extension source file
+
+  - path: .pi/mcp.json
+    action: created_at_runtime
+    description: MCP config with agentbridge entry
+
+mcp_config_template:
+  mcpServers:
+    agentbridge:
+      url: "http://127.0.0.1:{port}/mcp"
+      directTools:
+        - search_symbols
+        - find_references
+        - go_to_declaration
+        - find_implementations
+        - get_file_outline
+        - search_text
+        - refactor
+        - replace_symbol_body
+        - read_file
+        - write_file
+        - run_tests
+      excludeTools:
+        - get_chat_html
+        - get_notifications
+        - set_theme
+        - list_themes
+
+testing:
+  - scenario: Pi inside git project with IntelliJ open
+    expected: .pi/mcp.json created with correct port
+
+  - scenario: Pi inside git project without IntelliJ
+    expected: No file created, no error
+
+  - scenario: Pi outside a git repo
+    expected: CWD used as root, scan proceeds normally
+
+  - scenario: AgentBridge on non-default port (e.g. 8650)
+    expected: Port 8650 detected and written
+
+  - scenario: Existing .pi/mcp.json with another MCP server
+    expected: agentbridge merged in without clobbering existing entries

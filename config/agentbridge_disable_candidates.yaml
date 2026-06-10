@@ -12,8 +12,13 @@
 #   file_ops     — agent has Read/Write/Edit tools
 #   ide_ui       — no agent value, noise, or redundant with Pi tools
 #   java_niche   — niche, agent can ask user to do in IDE
-#   run_config_create — user creates these in IntelliJ
+#   run_config   — user creates/manages in IntelliJ
 #   ide_log      — agent can read logs via bash
+#   debugging    — user should debug interactively in IDE
+#   project_info — agent can read build files directly
+#   ide_specific — user actions in IDE
+#   symbol_ops   — redundant with edit_text
+#   ide_actions  — user performs these in IDE
 
 disabled_tools:
 
@@ -45,7 +50,7 @@ disabled_tools:
   - name: git_unstage
   - name: git_untrack
 
-  # --- Database (9 tools) — agent can use bash DB CLIs ---
+  # --- Database (10 tools) — agent can use bash DB CLIs ---
   - name: execute_sql_query
   - name: cancel_sql_query
   - name: list_database_connections
@@ -55,6 +60,7 @@ disabled_tools:
   - name: preview_table_data
   - name: test_database_connection
   - name: get_database_object_description
+  - name: list_recent_sql_queries
 
   # --- Terminal (4 tools) — agent has bash ---
   - name: run_in_terminal
@@ -77,7 +83,7 @@ disabled_tools:
   - name: move_file
   - name: delete_file
 
-  # --- IDE UI / noise (12 tools) — no agent value or redundant ---
+  # --- IDE UI / noise (13 tools) — no agent value or redundant ---
   - name: list_themes            # IDE appearance, no agent value
   - name: set_theme              # IDE appearance, no agent value
   - name: get_notifications      # IDE notification center, no agent value
@@ -90,21 +96,68 @@ disabled_tools:
   - name: list_directory_tree    # agent has ls/find
   - name: list_project_files     # agent has find/ls
   - name: prompt_user            # agent has ask_user_question
+  - name: get_active_file        # agent has read_file
 
   # --- Java niche (1 tool) — agent can ask user to do in IDE ---
   - name: convert_java_to_kotlin
 
-  # --- Run config creation (5 tools) — user creates in IntelliJ ---
+  # --- Run config creation/management (6 tools) — user creates in IntelliJ ---
   - name: create_run_configuration
   - name: delete_run_configuration
   - name: edit_run_configuration
   - name: get_run_configuration_template
   - name: list_run_configuration_types
+  - name: run_configuration         # user should run configs interactively
 
   # --- IDE log (1 tool) — agent can read logs via bash ---
   - name: read_ide_log
 
-# Summary: 66 tools disabled, 69 tools kept
+  # --- Debugging (11 tools) — user should debug interactively in IDE ---
+  - name: debug_evaluate
+  - name: debug_inspect_frame
+  - name: debug_read_console
+  - name: debug_run_to_line
+  - name: debug_session_list
+  - name: debug_session_start
+  - name: debug_session_stop
+  - name: debug_snapshot
+  - name: debug_step
+  - name: debug_variable_detail
+  - name: breakpoint_manage          # user manages breakpoints in IDE
+
+  # --- IDE project info (3 tools) — agent can read build files directly ---
+  - name: get_project_dependencies   # read build.gradle/pom.xml directly
+  - name: get_project_modules        # read build.gradle/pom.xml directly
+  - name: get_project_info           # agent can discover from build files
+
+  # --- IDE-specific actions (6 tools) — user performs in IDE ---
+  - name: edit_project_structure     # user manages in IDE Project Structure dialog
+  - name: reload_project_model       # user clicks Reload in IDE
+  - name: download_sources           # user downloads in IDE
+  - name: get_coverage               # niche, agent can run tests via bash
+  - name: show_diff                  # UI action, not useful for agent
+  - name: get_open_editors           # IDE UI state, no agent value
+
+  # --- Symbol ops (4 tools) — redundant with edit_text ---
+  - name: insert_after_symbol        # edit_text can do the same thing
+  - name: insert_before_symbol       # edit_text can do the same thing
+  - name: replace_symbol_body        # edit_text can do the same thing
+  - name: get_action_options         # used with apply_action, but complex flow
+
+  # --- Scratch files (3 tools) — user manages in IDE ---
+  - name: create_scratch_file        # agent has write_file
+  - name: list_scratch_files         # not useful for agent
+  - name: run_scratch_file           # user runs in IDE
+
+  # --- External dirs (2 tools) — user manages in IDE ---
+  - name: list_external_dirs         # user manages in IDE
+  - name: detach_external_dir        # user manages in IDE
+
+  # --- Other IDE actions (2 tools) — user performs in IDE ---
+  - name: suppress_inspection        # user applies in IDE
+  - name: mark_directory             # user manages in IDE
+
+# Summary: 99 tools disabled, 36 tools kept
 # Kept tools provide unique IDE integration value that bash/ctx_execute
 # cannot replicate: code navigation via IntelliJ index, refactoring,
-# debugging, inspections, run config execution, project structure, etc.
+# text editing, build validation, inspections, and symbol search.

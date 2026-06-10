@@ -1,0 +1,17 @@
+{
+  "name": "agentbridge-discover",
+  "version": "1.0.0",
+  "description": "Auto-detect IntelliJ AgentBridge MCP server on Pi startup",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "agentbridge",
+    "intellij",
+    "mcp",
+    "auto-discovery"
+  ]
+}

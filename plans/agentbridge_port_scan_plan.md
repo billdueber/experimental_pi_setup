@@ -1,5 +1,7 @@
 # AgentBridge Port Scan Plan
 
+This is to make an extension called "agentbridge-mcp-auto-setup".
+
 Scan ports 8642-8662 for AgentBridge MCP servers on demand. Add all
 discovered servers to local MCP config, ensuring current project is
 present. Agentbridge defaults to
@@ -34,7 +36,6 @@ interface AgentBridgeServer {
     isCurrentProject: boolean;  // computed from cwd/git root
     ide: string;            // e.g., "IntelliJ IDEA 2026.1.2"
     plugin: string;         // e.g., "AgentBridge v1.179.27"
-    lastSeen: string;       // ISO 8601 timestamp
 }
 
 interface CurrentProject {
@@ -114,21 +115,18 @@ Project-local: `.pi/mcp.json` (pi reads this file at startup)
         "url": "http://127.0.0.1:8642/mcp",
         "description": "AgentBridge: pi (current project)",
         "projectPath": "/Users/dueberb/devel/ai/pi",
-        "lastSeen": "2026-06-10T12:00:00Z"
       },
       "agentbridge:dromedary": {
         "type": "http",
         "url": "http://127.0.0.1:8643/mcp",
         "description": "AgentBridge: dromedary project",
         "projectPath": "/Users/dueberb/devel/mlibrary/dromedary",
-        "lastSeen": "2026-06-10T11:30:00Z"
       },
       "agentbridge:other-project": {
         "type": "http",
         "url": "http://127.0.0.1:8644/mcp",
         "description": "AgentBridge: other-project project",
         "projectPath": "/Users/dueberb/devel/mlibrary/other",
-        "lastSeen": "2026-06-10T10:00:00Z"
       }
     }
   },
@@ -502,8 +500,7 @@ export default function (pi: ExtensionAPI) {
 
 1. **Scan replaces all agentbridge servers**: After scan, only verified servers remain
 2. **Non-agentbridge servers untouched**: Leave other MCP servers alone
-3. **Track freshness**: Update `lastSeen` timestamp on each successful probe
-4. **No staleness pruning needed**: Offline servers removed immediately by scan
+3. **No staleness pruning needed**: Offline servers removed immediately by scan
 
 ```typescript
 // pruneStaleServers removed - offline servers removed immediately by scan
@@ -691,7 +688,5 @@ pi agentbridge:load /path/to/project
   comparison
 - **Config safety**: Atomic writes with file locking for concurrent
   instances
-- **Staleness**: Track `lastSeen`, prune after configurable threshold (
-  default 7 days)
 - **Port range**: Configurable in `agentbridge.portRange` (default
   8642-8662)

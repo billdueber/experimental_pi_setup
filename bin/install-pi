@@ -15,8 +15,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SETUP_DIR="$(dirname "$SCRIPT_DIR")"
-TEMPLATE_DIR="$SETUP_DIR/templates"
-CONFIG_DIR="$SETUP_DIR/config"
+TEMPLATE_DIR="$SETUP_DIR/template/agent"
 
 # Determine project root (git root or cwd)
 if git rev-parse --show-toplevel &>/dev/null 2>&1; then
@@ -245,7 +244,7 @@ fi
 
 log "Installing required packages..."
 
-PACKAGES_FILE="$CONFIG_DIR/packages"
+PACKAGES_FILE="$TEMPLATE_DIR/packages"
 if [[ ! -f "$PACKAGES_FILE" ]]; then
   fail "Package list not found: $PACKAGES_FILE"
 fi
@@ -366,7 +365,7 @@ else
     log "[dry-run] Would write $SETTINGS_FILE"
   else
     mkdir -p "$PI_AGENT_DIR"
-    cp "$CONFIG_DIR/settings.json" "$SETTINGS_FILE"
+    cp "$TEMPLATE_DIR/settings.json" "$SETTINGS_FILE"
     ok "Settings written to $SETTINGS_FILE"
   fi
 fi
@@ -503,7 +502,7 @@ fi
 
 log "Installing extensions..."
 
-EXTENSIONS_SRC="$SETUP_DIR/extensions"
+EXTENSIONS_SRC="$TEMPLATE_DIR/extensions"
 
 if [[ -d "$EXTENSIONS_SRC" ]]; then
   if [[ "$DRY_RUN" == "true" ]]; then
@@ -513,12 +512,6 @@ if [[ -d "$EXTENSIONS_SRC" ]]; then
     for ext_dir in "$EXTENSIONS_SRC"/*/; do
       [[ -d "$ext_dir" ]] || continue
       ext_name="$(basename "$ext_dir")"
-      
-      # Skip if already exists (unless --force)
-      if [[ -d "$EXTENSIONS_DIR/$ext_name" ]] && [[ "$FORCE" != "true" ]]; then
-        warn "Extension '$ext_name' already exists, skipping (use --force to overwrite)"
-        continue
-      fi
       
       # Install npm dependencies if package.json exists
       if [[ -f "$ext_dir/package.json" ]]; then
@@ -550,11 +543,6 @@ if [[ -d "$SKILLS_SRC" ]]; then
     for skill_dir in "$SKILLS_SRC"/*/; do
       [[ -d "$skill_dir" ]] || continue
       skill_name="$(basename "$skill_dir")"
-
-      if [[ -d "$SKILLS_DIR/$skill_name" ]] && [[ "$FORCE" != "true" ]]; then
-        warn "Skill '$skill_name' already exists, skipping (use --force to overwrite)"
-        continue
-      fi
 
       cp -r "$skill_dir" "$SKILLS_DIR/$skill_name"
       ok "Skill: $skill_name"

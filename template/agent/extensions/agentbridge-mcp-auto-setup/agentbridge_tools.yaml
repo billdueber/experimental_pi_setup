@@ -1,0 +1,3922 @@
+# AgentBridge MCP Tools — exposed on port 8642
+# Total: 135 tools
+# Source: http://127.0.0.1:8642/mcp  method: tools/list
+
+tools:
+  - name: add_to_dictionary
+    description: Add a word to the project spell-check dictionary
+    enabled: false
+    disabled_reason: "Spell-check, no agent value"
+    parameters:
+      - name: word
+        type: string
+        description: The word to add to the project dictionary
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Add to Dictionary
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: apply_action
+    description: "Invoke a named IDE quick-fix or intention action at a specific file and line. Action names come from get_highlights or get_available_actions output. Use 'symbol' (preferred) or 'column' to position the caret at the correct symbol. Use 'option' to select a radio-button or checkbox in a dialog the action may show (get options first with get_action_options). Use 'dry_run: true' to preview changes as a diff without applying them. Tip: use optimize_imports to fix all missing imports at once."
+    enabled: false
+    disabled_reason: "Complex quick-fix system, user can do in IDE"
+    parameters:
+      - name: file
+        type: string
+        description: Path to the file
+        required: true
+      - name: line
+        type: integer
+        description: Line number (1-based)
+        required: true
+      - name: action_name
+        type: string
+        description: Exact action name from get_highlights / get_available_actions output
+        required: true
+      - name: symbol
+        type: string
+        description: Symbol name on the line (e.g. '_scrollRAF'). Auto-detects the column — preferred over specifying 'column' manually.
+        required: false
+      - name: column
+        type: integer
+        description: Column number (1-based, optional). Use 'symbol' instead when possible.
+        required: false
+      - name: option
+        type: string
+        description: Option to select in a dialog the action may show (radio button or checkbox text, from get_action_options output).
+        required: false
+      - name: dry_run
+        type: boolean
+        description: If true, shows a diff of what the action would change without actually applying it. The change is applied then immediately undone.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Apply Action
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: apply_quickfix
+    description: Apply an IntelliJ quick-fix by inspection ID at a specific file and line. The inspection_id comes from run_inspections output. For quick-fixes by action name (from get_highlights), use apply_action instead.
+    enabled: false
+    disabled_reason: "Complex quick-fix system, user can do in IDE"
+    parameters:
+      - name: file
+        type: string
+        description: Path to the file containing the problem
+        required: true
+      - name: line
+        type: integer
+        description: Line number where the problem is located
+        required: true
+      - name: inspection_id
+        type: string
+        description: The inspection ID from run_inspections output (e.g., 'unused')
+        required: true
+      - name: fix_index
+        type: integer
+        description: "Which fix to apply if multiple are available (default: 0)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Apply Quickfix
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: attach_external_dir
+    description: Attaches a local directory or a git repository as a temporary read-only module, making its files visible to all read tools (list_project_files, search_text, get_file_outline, search_symbols, etc.).  Provide 'path' for a local directory, or 'git_url' to clone a repository first. When cloning, the destination is a sibling folder of the current project (same parent directory). Use 'destination' to override the clone target path.  The directory is indexed without source roots — files are navigable and searchable but not compiled. Common noise directories (.git, node_modules, build, target, …) are excluded automatically. Write tools reject paths inside attached directories.  Use detach_external_dir to remove the module when done.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Absolute path to a local directory to attach
+        required: false
+      - name: git_url
+        type: string
+        description: Git repository URL to clone and attach. The clone is placed in a sibling folder of the current project
+        required: false
+      - name: alias
+        type: string
+        description: Short alias for the attached directory (used with detach_external_dir). Defaults to the directory name
+        required: false
+      - name: destination
+        type: string
+        description: Override clone destination path (only used with git_url). Defaults to a sibling folder named after the alias
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Attach External Dir
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: breakpoint_list
+    description: "List all breakpoints with their index, location, enabled status, and conditions.  Output format per breakpoint:   index: N  location: relative/path/File.java:42  status: enabled   condition: x > 5  (if set)   log: message     (if set)  Use the index with breakpoint_update or breakpoint_remove. Alternatively pass file + line to breakpoint_update/remove to avoid index fragility. "
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Breakpoints
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: breakpoint_manage
+    description: "Add, remove, or update breakpoints. Use 'action' to select the operation:  action=add   — Add a line breakpoint. Requires 'file' and 'line'. Optional: 'condition', 'log_expression', 'enabled' (default true), 'suspend' (default true). Set suspend=false with log_expression for a tracepoint.  action=remove — Remove a breakpoint. Identify by 'index' (from breakpoint_list) OR by 'file'+'line'. Set 'remove_all: true' to clear all breakpoints at once.  action=update — Enable/disable or change condition/log on an existing breakpoint. Identify by 'index' OR by 'file'+'line'. Pass 'condition' or 'log_expression' as empty string to clear them.  action=add_exception — Add a breakpoint that fires when an exception class is thrown. Requires 'exception_class' (fully qualified, or '*' for any exception). Works with Java/Kotlin (requires Java plugin). Optional: 'enabled' (default true).  Use breakpoint_list to see current breakpoints and their index numbers."
+    enabled: true
+    parameters:
+      - name: action
+        type: string
+        description: "Operation: 'add', 'remove', 'update', or 'add_exception'"
+        required: true
+      - name: file
+        type: string
+        description: File path (absolute or project-relative). Required for add; used as identifier for remove/update.
+        required: false
+      - name: line
+        type: integer
+        description: Line number (1-based). Required for add; used as identifier for remove/update.
+        required: false
+      - name: index
+        type: integer
+        description: 1-based breakpoint index from breakpoint_list. Alternative identifier for remove/update.
+        required: false
+      - name: condition
+        type: string
+        description: "Condition expression (add: sets it; update: sets or clears with empty string)"
+        required: false
+      - name: log_expression
+        type: string
+        description: "Log expression (add: sets it; update: sets or clears with empty string)"
+        required: false
+      - name: enabled
+        type: boolean
+        description: "Whether the breakpoint is enabled (default: true)"
+        required: false
+      - name: suspend
+        type: boolean
+        description: "Whether to suspend execution on hit (default: true). Set false for a tracepoint."
+        required: false
+      - name: remove_all
+        type: boolean
+        description: Set true to remove all breakpoints (action=remove only)
+        required: false
+      - name: exception_class
+        type: string
+        description: Fully qualified exception class name, or '*' for any exception (action=add_exception only)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Manage Breakpoint
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: build_project
+    description: Trigger incremental compilation of the project or a specific module. Returns build result with error/warning counts. Use get_compilation_errors for a faster check that doesn't trigger a full build.
+    enabled: true
+    parameters:
+      - name: module
+        type: string
+        description: "Optional: build only a specific module (e.g., 'plugin-core')"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Build Project
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: cancel_sql_query
+    description: Cancels a running database query by its session ID. Use list_recent_sql_queries to find the session ID of the running query.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: sessionId
+        type: string
+        description: Query session ID from list_recent_sql_queries
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Cancel SQL Query
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: convert_java_to_kotlin
+    description: Convert Java files to Kotlin using IntelliJ's bundled J2K converter. Creates .kt files alongside the originals, formats and optimizes imports, and deletes the original .java files on success. Some advanced constructs (e.g. complex generics, static initializers) may need manual adjustment after conversion. Requires the Kotlin plugin to be installed and enabled for the target module.
+    enabled: false
+    disabled_reason: "Niche, agent can ask user in IDE"
+    parameters:
+      - name: files
+        type: array
+        description: List of Java file paths (absolute or project-relative) to convert.
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Convert Java to Kotlin
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: create_run_configuration
+    description: "Create a new run configuration of any type supported by the IDE. Workflow: (1) call list_run_configuration_types to find the type ID, (2) call get_run_configuration_template with that type ID to get a JSON schema showing all configurable options and their defaults, (3) call this tool with the type ID and a 'config' JSON object matching the schema. The config object is validated against the schema — an error is returned immediately if any key is unknown or has the wrong type. Shell Script configs (type 'ShConfigurationType' or 'Shell Script') support script_path (file) or script_text (inline), plus interpreter_path, script_options, and execute_in_terminal — no template needed for Shell Script."
+    enabled: false
+    disabled_reason: "User creates in IntelliJ"
+    parameters:
+      - name: name
+        type: string
+        description: Name for the new run configuration
+        required: true
+      - name: type
+        type: string
+        description: Configuration type ID from list_run_configuration_types (e.g. 'Application', 'GradleRunConfiguration', 'NodeJSConfigurationType')
+        required: true
+      - name: factory_name
+        type: string
+        description: Factory name within the type (from list_run_configuration_types). Only needed when a type has multiple factories.
+        required: false
+      - name: config
+        type: object
+        description: JSON object matching the schema from get_run_configuration_template. Each key maps to a configurable option; validated before saving.
+        required: false
+      - name: working_dir
+        type: string
+        description: "Optional: working directory path"
+        required: false
+      - name: shared
+        type: boolean
+        description: "Store as shared project file (default: true). If false, stored in workspace only"
+        required: false
+      - name: jvm_args
+        type: string
+        description: "Optional: JVM arguments (e.g. '-Xmx512m'). Prefer setting via 'config' when using get_run_configuration_template."
+        required: false
+      - name: program_args
+        type: string
+        description: "Optional: program arguments. Prefer setting via 'config' when using get_run_configuration_template."
+        required: false
+      - name: main_class
+        type: string
+        description: "Optional: fully-qualified main class name for Application/JUnit types. Prefer 'config' when using the template workflow."
+        required: false
+      - name: test_class
+        type: string
+        description: "Optional: fully-qualified test class name for JUnit types. Prefer 'config' when using the template workflow."
+        required: false
+      - name: tasks
+        type: string
+        description: "Optional: Gradle task names, space-separated (e.g. ':app:test'). Prefer 'config' when using the template workflow."
+        required: false
+      - name: script_path
+        type: string
+        description: "Optional: path to the script file for Shell Script configs. Prefer 'config' when using the template workflow."
+        required: false
+      - name: script_parameters
+        type: string
+        description: "Optional: Gradle script parameters (e.g. '--info'). Prefer 'config' when using the template workflow."
+        required: false
+      - name: script_text
+        type: string
+        description: "Optional: inline script body for Shell Script configs (mutually exclusive with script_path)"
+        required: false
+      - name: script_options
+        type: string
+        description: "Optional: arguments passed to the Shell Script"
+        required: false
+      - name: interpreter_path
+        type: string
+        description: "Optional: path to the interpreter for Shell Script configs (default: /bin/bash)"
+        required: false
+      - name: execute_in_terminal
+        type: boolean
+        description: "Optional: run Shell Script in integrated terminal (default: true)"
+        required: false
+      - name: module
+        type: string
+        description: "Optional: module name for classpath resolution. Prefer 'config' when using the template workflow."
+        required: false
+      - name: env
+        type: object
+        description: Environment variables as key-value pairs
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Create Run Config
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: create_scratch_file
+    description: Create a temporary scratch file with the given name and content
+    enabled: false
+    disabled_reason: "Agent has write_file"
+    parameters:
+      - name: name
+        type: string
+        description: Scratch file name with extension (e.g., 'test.py', 'notes.md')
+        required: true
+      - name: content
+        type: string
+        description: The content to write to the scratch file
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Create Scratch File
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: debug_evaluate
+    description: Evaluate an expression in the current debug context (can have side effects). Requires a paused session.
+    enabled: true
+    parameters:
+      - name: expression
+        type: string
+        description: Expression to evaluate in the current debug context
+        required: true
+      - name: frame_index
+        type: integer
+        description: "Stack frame to evaluate in (default: 0 = current frame)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Debug Evaluate
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: debug_inspect_frame
+    description: Inspect variables in a specific call stack frame (0 = top/current, 1 = caller, etc.)
+    enabled: true
+    parameters:
+      - name: frame_index
+        type: integer
+        description: Stack frame index (0 = current/top, 1 = caller, etc.)
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Debug Inspect Frame
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: debug_read_console
+    description: Read stdout/stderr output from the active debug session's console (the Debug tool window Console tab)
+    enabled: true
+    parameters:
+      - name: max_chars
+        type: integer
+        description: "Maximum characters to return (default: 8000)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Read Debug Console
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: debug_run_to_line
+    description: "Run to a specific file:line without setting a permanent breakpoint. Returns a snapshot after pausing."
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: File path (absolute or project-relative)
+        required: true
+      - name: line
+        type: integer
+        description: Target line number (1-based)
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Debug Run to Line
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: debug_session_list
+    description: List all active debug sessions with their current position and status
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Debug Sessions
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: debug_session_start
+    description: Start a debug session for an existing run configuration by name. Equivalent to clicking the Debug button in the IDE toolbar.  Use list_run_configurations to find available configuration names.  Returns immediately after launching — use debug_session_list to check the session status, or add a breakpoint with breakpoint_manage first so the session pauses automatically.
+    enabled: true
+    parameters:
+      - name: name
+        type: string
+        description: Exact name of the run configuration to launch in debug mode
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Start Debug Session
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: debug_session_stop
+    description: Stop the active debug session, or all debug sessions
+    enabled: true
+    parameters:
+      - name: stop_all
+        type: boolean
+        description: "Set true to stop all debug sessions (default: stops only the active session)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Stop Debug Session
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: debug_snapshot
+    description: "Get the current debugger state: source context, local variables, and call stack. Requires a paused session."
+    enabled: true
+    parameters:
+      - name: include_source
+        type: boolean
+        description: "Include source code context around current line (default: true)"
+        required: false
+      - name: include_variables
+        type: boolean
+        description: "Include local variables in current frame (default: true)"
+        required: false
+      - name: include_stack
+        type: boolean
+        description: "Include the call stack (default: true)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Debug Snapshot
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: debug_step
+    description: Step over / into / out of current line, or continue to next breakpoint. Returns a snapshot after pausing.
+    enabled: true
+    parameters:
+      - name: action
+        type: string
+        description: "One of: 'over' (step over), 'into' (step into), 'out' (step out), 'continue' (resume to next breakpoint)"
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Debug Step
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: debug_variable_detail
+    description: "Expand a variable or object to see its children/fields to a given depth. Use 'path' like 'myObj' or 'myObj.field.nested'.  Output format: each line shows the full dot-path and value, so you can use any child path directly as the 'path' parameter in a follow-up call. Example:   myObj: {MyClass} MyClass@abc   myObj.field1: {String} \"hello\"   myObj.field2: {int} 42 "
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Variable path to expand (e.g., 'myVar' or 'myObj.field'). Top-level variable name must match exactly.
+        required: true
+      - name: depth
+        type: integer
+        description: "Maximum expansion depth (default: 2, max: 5)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Debug Variable Detail
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: delete_file
+    description: Delete a file from the project. This is permanent and cannot be undone with the undo tool.
+    enabled: false
+    disabled_reason: "Agent has bash rm"
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file to delete (absolute or project-relative)
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Delete File
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: delete_run_configuration
+    description: Delete a run configuration by name
+    enabled: false
+    disabled_reason: "User manages in IntelliJ"
+    parameters:
+      - name: name
+        type: string
+        description: Exact name of the run configuration to delete
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Delete Run Config
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: detach_external_dir
+    description: Removes an external directory that was attached with attach_external_dir. The IntelliJ module is disposed and files are removed from the project index. The source directory itself is not deleted. Use list_external_dirs to see attached aliases.
+    enabled: true
+    parameters:
+      - name: alias
+        type: string
+        description: Alias of the external directory to remove (from attach_external_dir or list_external_dirs)
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Detach External Dir
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: download_sources
+    description: Download library sources to enable source navigation and debugging
+    enabled: true
+    parameters:
+      - name: library
+        type: string
+        description: Optional library name filter (e.g. 'junit')
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Download Sources
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: edit_project_structure
+    description: View and modify module dependencies, libraries, SDKs, and project structure
+    enabled: false
+    disabled_reason: "User manages in IDE Project Structure dialog"
+    parameters:
+      - name: action
+        type: string
+        description: "Action: 'list_modules', 'list_dependencies', 'add_dependency', 'remove_dependency', 'list_sdks', 'add_sdk', 'remove_sdk'"
+        required: true
+      - name: module
+        type: string
+        description: Module name (required for list_dependencies, add_dependency, remove_dependency)
+        required: false
+      - name: dependency_name
+        type: string
+        description: Name of the dependency to add or remove
+        required: false
+      - name: dependency_type
+        type: string
+        description: "Type of dependency to add: 'library' (default) or 'module'"
+        required: false
+      - name: scope
+        type: string
+        description: "Dependency scope: 'COMPILE' (default), 'TEST', 'RUNTIME', 'PROVIDED'"
+        required: false
+      - name: jar_path
+        type: string
+        description: Path to JAR file (absolute or project-relative). Required when adding a library dependency
+        required: false
+      - name: sdk_type
+        type: string
+        description: SDK type name for add_sdk (e.g., 'Python SDK', 'JavaSDK'). Use list_sdks to see available types
+        required: false
+      - name: sdk_name
+        type: string
+        description: SDK name for remove_sdk. Use list_sdks to see configured SDK names
+        required: false
+      - name: home_path
+        type: string
+        description: Home path for add_sdk. Use list_sdks to see suggested paths for each SDK type
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Edit Project Structure
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: edit_run_configuration
+    description: Edit an existing run configuration's arguments, environment, or working directory
+    enabled: false
+    disabled_reason: "User manages in IntelliJ"
+    parameters:
+      - name: name
+        type: string
+        description: Name of the run configuration to edit
+        required: true
+      - name: jvm_args
+        type: string
+        description: "Optional: new JVM arguments"
+        required: false
+      - name: program_args
+        type: string
+        description: "Optional: new program arguments"
+        required: false
+      - name: working_dir
+        type: string
+        description: "Optional: new working directory"
+        required: false
+      - name: tasks
+        type: string
+        description: "Optional: Gradle task names, space-separated (e.g., ':plugin-core:buildPlugin')"
+        required: false
+      - name: script_parameters
+        type: string
+        description: "Optional: Gradle script parameters (e.g., '--info')"
+        required: false
+      - name: script_path
+        type: string
+        description: "Optional: path to the script file (for Shell Script configs)"
+        required: false
+      - name: shared
+        type: boolean
+        description: "Optional: toggle shared (project file) vs workspace-local storage"
+        required: false
+      - name: env
+        type: object
+        description: Environment variables as key-value pairs
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Edit Run Config
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: edit_text
+    description: Surgical find-and-replace edit within a file -- for small changes inside methods, imports, or config. Auto-format and import optimization is deferred until turn end (controlled by auto_format_and_optimize_imports param). Use show_diff first to preview a proposed change to the user before applying.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Absolute or project-relative path to the file to edit
+        required: true
+      - name: old_str
+        type: string
+        description: Exact string to find and replace. Must match exactly one location in the file
+        required: true
+      - name: new_str
+        type: string
+        description: Replacement string
+        required: true
+      - name: replace_all
+        type: boolean
+        description: "If true, replace every occurrence of old_str instead of failing when multiple matches exist (default: false)"
+        required: false
+      - name: case_sensitive
+        type: boolean
+        description: "If false, match old_str case-insensitively (default: true). The replacement is inserted as-is."
+        required: false
+      - name: auto_format_and_optimize_imports
+        type: boolean
+        description: "Auto-format code AND optimize imports after editing (default: true). Formatting is DEFERRED until the end of the current turn or before git commit — safe for multi-step edits within a single turn. ⚠️ Import optimization REMOVES imports it considers unused — if you add imports in one edit and reference them in a later edit, set this to false or combine both changes in one edit"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Edit Text
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: execute_sql_query
+    description: "Executes a SQL query against the given database connection. Reports execution status (success or error). For SELECT queries, returns data in CSV format. For INSERT/UPDATE/DELETE, returns row-count info. Use list_database_connections to get the connectionId. Use list_database_schemas to find the databaseName (empty string if the DBMS has no databases). Use list_schema_objects to find the schemaName. Warning: write operations are not guarded — use a read-only database user for safety."
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: databaseName
+        type: string
+        description: Name of the database the schema belongs to. Empty string if not applicable.
+        required: true
+      - name: schemaName
+        type: string
+        description: Name of the schema
+        required: true
+      - name: queryText
+        type: string
+        description: SQL query to execute
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Execute SQL Query
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: find_file
+    description: Find files by name using IntelliJ's filename index. Supports substring, camel-case, and wildcard matching.
+    enabled: true
+    parameters:
+      - name: query
+        type: string
+        description: File name query. Supports substring, camel-case (e.g. 'US' for UserService), and wildcard patterns.
+        required: true
+      - name: scope
+        type: string
+        description: "Search scope: 'project' (default — all project sources), 'production' (non-test code only — files in sources, resources, generated_sources roots), 'tests' (test code only — files in test_sources, test_resources roots), 'libraries' (only library/JDK sources — use after download_sources to look up symbols in dependencies), or 'all' (project + libraries). Default 'project' keeps result counts small; switch when you need symbols declared in dependency JARs."
+        required: false
+      - name: limit
+        type: integer
+        description: Maximum files to return (default 50, max 500)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Find File
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: find_implementations
+    description: Find all implementations of a class/interface or overrides of a method. Semantic — finds through interface boundaries and class hierarchies. When 'file' and 'line' are provided, uses platform-level search that works for Java, Kotlin, TypeScript, Python, and any language with PSI support. When only 'symbol' is given (name-based lookup), requires a Java project. Returns file paths and line numbers.
+    enabled: true
+    parameters:
+      - name: symbol
+        type: string
+        description: Class, interface, or method name to find implementations for
+        required: true
+      - name: file
+        type: string
+        description: File path for method context. Required for non-Java languages; also required when searching for method overrides
+        required: false
+      - name: line
+        type: integer
+        description: Line number to disambiguate the method. Required for non-Java languages; also required when searching for method overrides
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Find Implementations
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: find_references
+    description: Find all usages of a symbol throughout the project. Semantic — finds references even through renames and imports. Returns file paths and line numbers with usage context (CALL, IMPORT, TYPE_REF, etc.) and containing method/class name. Use the 'scope' parameter to also search inside library / JDK sources (after running download_sources). For textual search, use search_text. For finding symbol definitions, use search_symbols.
+    enabled: true
+    parameters:
+      - name: symbol
+        type: string
+        description: The exact symbol name to search for
+        required: true
+      - name: file_pattern
+        type: string
+        description: Optional glob pattern to filter files (e.g., '*.java')
+        required: false
+      - name: scope
+        type: string
+        description: "Search scope: 'project' (default — all project sources), 'production' (non-test code only — files in sources, resources, generated_sources roots), 'tests' (test code only — files in test_sources, test_resources roots), 'libraries' (only library/JDK sources — use after download_sources to look up symbols in dependencies), or 'all' (project + libraries). Default 'project' keeps result counts small; switch when you need symbols declared in dependency JARs."
+        required: false
+      - name: max_results
+        type: integer
+        description: "Maximum results to return (default: 100)"
+        required: false
+      - name: offset
+        type: integer
+        description: "Number of results to skip for pagination (default: 0)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Find References
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: find_super_methods
+    description: Find parent methods that the method at a file position overrides or implements. Java/Kotlin lookup returns the inheritance chain with file locations and containing class details via SuperMethodsSearch. In non-Java IDEs (CLion, PyCharm, GoLand, WebStorm), falls back to the platform's FindSuperElementsHelper via reflection when the Java module is available — returns programmatic results for any PSI it recognises. Returns a clear 'not available' error when the helper class is not loadable (genuinely-non-Java IDE).
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: File path containing the overriding method
+        required: true
+      - name: line
+        type: integer
+        description: 1-based line number inside the method declaration or body
+        required: true
+      - name: column
+        type: integer
+        description: 1-based column number. Defaults to the first non-whitespace character on the line
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Find Super Methods
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: format_code
+    description: Manually format a file using IntelliJ's configured code style. Supports partial formatting via start_line/end_line parameters. Useful after edit_text match failures to normalize whitespace before retrying.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Absolute or project-relative path to the file to format
+        required: true
+      - name: start_line
+        type: integer
+        description: First line to format (1-based). If omitted, formats the entire file.
+        required: false
+      - name: end_line
+        type: integer
+        description: Last line to format (1-based, inclusive). If omitted, formats to end of file.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Format Code
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_action_options
+    description: Run an intention action and capture any dialog it shows, without applying changes. Returns the radio-button / checkbox options from the dialog so the agent can call apply_action with the 'option' parameter to select one. If the action makes changes without a dialog, returns the diff preview and then undoes it. Use 'symbol' (preferred) or 'column' to position the caret at the correct symbol.
+    enabled: false
+    disabled_reason: "Only needed for apply_action"
+    parameters:
+      - name: file
+        type: string
+        description: Path to the file
+        required: true
+      - name: line
+        type: integer
+        description: Line number (1-based)
+        required: true
+      - name: action_name
+        type: string
+        description: Exact action name from get_available_actions output
+        required: true
+      - name: symbol
+        type: string
+        description: Symbol name on the line (e.g. '_scrollRAF'). Auto-detects the column — preferred over specifying 'column' manually.
+        required: false
+      - name: column
+        type: integer
+        description: Column number (1-based, optional). Use 'symbol' instead when possible.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Action Options
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: get_active_file
+    description: Get the path and content of the currently active editor file
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Active File
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_available_actions
+    description: "Get quick-fix and intention action names available at a specific file and line. Without 'column'/'symbol': returns highlight-based quick-fixes (errors/warnings with fixes). With 'symbol' or 'column': also returns context-aware intention actions at that symbol position (refactoring, conversions, etc. — the full Alt+Enter menu). Use 'symbol' (preferred) to auto-detect the column from the symbol name. Use apply_action to invoke one, or optimize_imports to fix all missing imports at once."
+    enabled: false
+    disabled_reason: "Only needed for apply_action"
+    parameters:
+      - name: file
+        type: string
+        description: Path to the file
+        required: true
+      - name: line
+        type: integer
+        description: Line number (1-based)
+        required: true
+      - name: symbol
+        type: string
+        description: Symbol name on the line (e.g. '_scrollRAF'). Auto-detects the column and returns intention actions at that symbol. Preferred over specifying 'column' manually.
+        required: false
+      - name: column
+        type: integer
+        description: Column number (1-based, optional). Use 'symbol' instead when possible. When provided, also returns intention actions available at that exact symbol position (refactoring, conversions, etc.)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Available Actions
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_call_hierarchy
+    description: Find all callers of a function, method, or named element with file paths and line numbers. Accepts a fully-qualified name (e.g. 'com.example.MyClass.myMethod') as the 'symbol' parameter — when an FQN is provided, 'file' and 'line' are optional. Use 'depth' to traverse multiple levels (e.g., depth=2 finds callers of callers).
+    enabled: true
+    parameters:
+      - name: symbol
+        type: string
+        description: Function, method, or named element to find callers for. Can be a simple name (requires file+line) or a fully-qualified name (e.g. 'com.example.MyClass.myMethod') to resolve without file+line
+        required: true
+      - name: file
+        type: string
+        description: Path to the file containing the definition. Optional when 'symbol' is a fully-qualified name
+        required: false
+      - name: line
+        type: integer
+        description: Line number where the definition is located. Optional when 'symbol' is a fully-qualified name
+        required: false
+      - name: depth
+        type: integer
+        description: "How many levels of callers to traverse (default: 1, max: 5). depth=1 finds direct callers, depth=2 also finds callers of those callers, etc."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Call Hierarchy
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_class_outline
+    description: Get the full API of any class by fully-qualified name, including library and JDK classes
+    enabled: true
+    parameters:
+      - name: class_name
+        type: string
+        description: Fully qualified class name (e.g. 'java.util.ArrayList', 'com.intellij.openapi.project.Project')
+        required: true
+      - name: include_inherited
+        type: boolean
+        description: "If true, include inherited methods and fields from superclasses. Default: false (own members only)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Class Outline
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_compilation_errors
+    description: Fast compilation error check using cached daemon results. Lightweight alternative to build_project — checks open files instantly without triggering a full build. Use after edits to verify no compilation errors.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: "Optional: specific file to check. If omitted, checks all open source files"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Compilation Errors
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_coverage
+    description: Retrieve code coverage data, optionally filtered by file or class. Requires a prior test run with coverage enabled. Returns line and branch coverage percentages.
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: Optional file or class name to filter coverage results
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Coverage
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_database_object_description
+    description: Retrieves the structure of a database object (columns, types, keys, indexes) within a particular schema as a hierarchical text representation. In case of ambiguity returns definition of all applicable objects. Use list_schema_object_kinds to discover valid kind values.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: databaseName
+        type: string
+        description: Name of the database the schema belongs to. Empty string if not applicable.
+        required: true
+      - name: schemaName
+        type: string
+        description: Name of the schema
+        required: true
+      - name: kind
+        type: string
+        description: Object kind (e.g., table, view, routine). May not be empty.
+        required: true
+      - name: objectName
+        type: string
+        description: Object name of the specified kind (e.g., table or view name). May not be empty.
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Database Object Description
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_documentation
+    description: Get Javadoc or KDoc for a symbol by fully-qualified name (e.g. java.util.List). Use get_symbol_info instead when you have a file+line position but not the FQN.
+    enabled: true
+    parameters:
+      - name: symbol
+        type: string
+        description: Fully qualified symbol name (e.g. java.util.List, com.google.gson.Gson.fromJson). For non-Java symbols, provide 'file' and 'line' for language-agnostic resolution.
+        required: true
+      - name: file
+        type: string
+        description: File path (absolute or project-relative). When provided together with 'line', resolves the symbol by position instead of FQN — works for any language (C/C++, Python, Go, etc.).
+        required: false
+      - name: line
+        type: integer
+        description: 1-based line number. Required when 'file' is provided.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Documentation
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_file_history
+    description: Get git commit history for a file, including renames. Returns commit hash, author, date, and message per commit. Use git_log for repository-wide history. Use git_blame for per-line authorship.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file to get history for (absolute or project-relative)
+        required: true
+      - name: max_count
+        type: integer
+        description: "Maximum number of commits to show (default: 20)"
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get File History
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_file_outline
+    description: Get the structure of a file — classes, methods, and fields with line numbers. Works on any project file. Use get_class_outline for library/JDK classes by fully-qualified name.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Absolute or project-relative path to the file to outline
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get File Outline
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_highlights
+    description: Get cached editor highlights for open files. Richer than get_problems — includes inspections, intentions, and quick-fix action names. Use get_compilation_errors for a fast compile-error-only check.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: "Optional: file path to check. If omitted, checks all open files"
+        required: false
+      - name: limit
+        type: integer
+        description: "Maximum number of highlights to return (default: 100)"
+        required: false
+      - name: include_unindexed
+        type: boolean
+        description: "If true, also include highlights from files not indexed by the project (default: false)"
+        required: false
+      - name: start_line
+        type: integer
+        description: Only return highlights on or after this line (1-based, inclusive). If end_line is omitted, includes all lines from start_line onwards.
+        required: false
+      - name: end_line
+        type: integer
+        description: Only return highlights on or before this line (1-based, inclusive). Used with start_line. Defaults to no upper bound when start_line is set.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Highlights
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_indexing_status
+    description: Check whether IntelliJ indexing is in progress; optionally wait until it finishes
+    enabled: true
+    parameters:
+      - name: wait
+        type: boolean
+        description: If true, blocks until indexing finishes
+        required: false
+      - name: timeout
+        type: integer
+        description: "Max seconds to wait when wait=true (default: 30)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Indexing Status
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_notifications
+    description: Get recent IntelliJ balloon notifications
+    enabled: false
+    disabled_reason: "IDE notification center, no agent value"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Notifications
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_open_editors
+    description: List all currently open editor tabs
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Open Editors
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_problems
+    description: Get cached editor problems for open files. Returns diagnostics at all enabled severity levels (errors, warnings, weak warnings, information — as configured in the MCP Diagnostic Filter settings). Includes severity, message, and available quick-fixes per problem. For files NOT open in an editor, falls back to public batch code-smell analysis (weak warnings are only available when the file is open). Use get_compilation_errors for a faster check focused on compile errors only. Use get_highlights for richer diagnostics including inspections, typos, and intentions.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: "Optional: file path to check. If omitted, checks all open files"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Problems
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_project_dependencies
+    description: Returns all library dependencies defined in the project. Optionally filter by module name. Use edit_project_structure with action=list_dependencies for full details including scope and JARs.
+    enabled: true
+    parameters:
+      - name: module
+        type: string
+        description: Filter by module name (optional). If omitted, lists all unique libraries across all modules.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Project Dependencies
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_project_info
+    description: Get project name, SDK, modules, and overall structure
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Project Info
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_project_modules
+    description: Returns all modules in the project with their types and dependency counts. Use edit_project_structure with action=list_dependencies to see full dependency details for a module.
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Project Modules
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_run_configuration_template
+    description: "Get a JSON schema describing all configurable options for a run configuration type. Use list_run_configuration_types first to find valid type IDs. The returned schema shows all available properties with their types, defaults, and descriptions. Pass an object whose keys and values match the schema properties as the 'config' parameter to create_run_configuration. Example: get_run_configuration_template(type='Application') → schema → create_run_configuration(name='My App', type='Application', config={...})."
+    enabled: false
+    disabled_reason: "User creates in IntelliJ"
+    parameters:
+      - name: type
+        type: string
+        description: Run configuration type ID (from list_run_configuration_types)
+        required: true
+      - name: factory_name
+        type: string
+        description: Optional factory name within the type (from list_run_configuration_types)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Run Config Template
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_symbol_info
+    description: Get documentation and declaration for the symbol at a given file position. Provides the same info as IntelliJ Quick Documentation. Use this when you have a file+line location but not the fully-qualified name.
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: File path (absolute or project-relative)
+        required: true
+      - name: line
+        type: integer
+        description: 1-based line number
+        required: true
+      - name: column
+        type: integer
+        description: 1-based column number (optional, defaults to first non-whitespace on the line)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Symbol Info
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: get_type_hierarchy
+    description: Show supertypes and/or subtypes of a class or interface. When 'file' and 'line' are provided with direction='subtypes', uses platform-level DefinitionsScopedSearch — works for Java, Kotlin, TypeScript, Python, C/C++ in CLion, and any language with PSI support. For direction='supertypes' or direction='both' in a non-Java IDE, falls back to the platform's FindSuperElementsHelper via reflection when the Java module is loaded; returns programmatic supertypes results for any PSI it recognises. Returns a clear 'not available' error when the helper class is not loadable (pure non-Java IDE).
+    enabled: true
+    parameters:
+      - name: symbol
+        type: string
+        description: Fully qualified or simple class/interface name
+        required: true
+      - name: direction
+        type: string
+        description: "Direction: 'supertypes' (ancestors) or 'subtypes' (descendants). Default: both. Non-Java IDEs require 'file' and 'line' for all directions."
+        required: false
+      - name: file
+        type: string
+        description: File path where the symbol is defined. Required for non-Java languages
+        required: false
+      - name: line
+        type: integer
+        description: Line number where the symbol is defined. Required for non-Java languages
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Get Type Hierarchy
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_blame
+    description: Show per-line authorship for a file. Returns commit hash, author, and date for each line. Use line_start/line_end to blame a specific range. Use get_file_history for commit-level history.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: File path to blame
+        required: true
+      - name: line_start
+        type: integer
+        description: Start line number for partial blame
+        required: false
+      - name: line_end
+        type: integer
+        description: End line number for partial blame
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Blame
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_branch
+    description: "List, create, switch, or delete branches. After create or switch, returns branch context: tracking status, ahead/behind counts, and uncommitted changes."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: action
+        type: string
+        description: "Action: 'list' (default), 'create', 'switch', 'delete'"
+        required: false
+      - name: name
+        type: string
+        description: Branch name (required for create/switch/delete)
+        required: false
+      - name: base
+        type: string
+        description: "Base ref for create (default: HEAD)"
+        required: false
+      - name: all
+        type: boolean
+        description: "For list: include remote branches"
+        required: false
+      - name: force
+        type: boolean
+        description: "For delete: force delete unmerged branches"
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Branch
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_cherry_pick
+    description: "Apply specific commits from another branch onto the current branch. Use no_commit: true to apply changes without committing. If conflicts occur, resolve them and use continue_pick: true."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: commits
+        type: array
+        description: One or more commit SHAs to cherry-pick
+        required: false
+      - name: no_commit
+        type: boolean
+        description: Apply changes without creating commits
+        required: false
+      - name: abort
+        type: boolean
+        description: Abort an in-progress cherry-pick
+        required: false
+      - name: continue_pick
+        type: boolean
+        description: Continue cherry-pick after resolving conflicts
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Cherry Pick
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_commit
+    description: "Commit staged changes with a message. By default stages ALL changes first (modified, deleted, and new untracked files) — equivalent to 'git add -A && git commit'. Set all: false to commit only what is already staged. Returns the commit result with the list of committed files, branch, tracking status, ahead/behind counts, total commits on the branch, and remaining uncommitted changes."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: message
+        type: string
+        description: Commit message (use conventional commit format)
+        required: true
+      - name: amend
+        type: boolean
+        description: If true, amend the previous commit instead of creating a new one
+        required: false
+      - name: author
+        type: string
+        description: Override the commit author (e.g. 'Name <email@example.com>')
+        required: false
+      - name: all
+        type: boolean
+        description: "Stage all changes (modified, deleted, and new untracked files) before committing. Default: true. Set false to commit only already-staged changes."
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Commit
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_config
+    description: "Get or set git configuration options. Use list: true to see all config. Use global: true for user-level settings, omit for repository-level. Returns the current value when getting."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: key
+        type: string
+        description: The configuration key (e.g. 'user.email')
+        required: false
+      - name: value
+        type: string
+        description: The value to set. If omitted and unset/list are false, performs a get operation.
+        required: false
+      - name: global
+        type: boolean
+        description: If true, uses --global flag
+        required: false
+      - name: unset
+        type: boolean
+        description: If true, unsets the given key
+        required: false
+      - name: list
+        type: boolean
+        description: If true, lists all configuration options
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Config
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_conflict_resolve
+    description: "Resolve a merge conflict for a specific file. Actions: - 'accept_ours': keep the current branch version entirely - 'accept_theirs': keep the incoming branch version entirely - 'custom': provide the fully merged content (you must resolve all conflicts yourself)  After resolution, the file is staged (git add). Use git_conflict_show first to inspect the 3-way diff, then call this tool with the appropriate action."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Path to the conflicted file (relative to repo root)
+        required: true
+      - name: action
+        type: string
+        description: "Resolution action: 'accept_ours', 'accept_theirs', or 'custom'"
+        required: true
+      - name: content
+        type: string
+        description: The fully merged file content (required when action is 'custom')
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Conflict Resolve
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_conflict_show
+    description: Show the 3-way merge content (base, ours, theirs) for a conflicted file. Returns each conflict hunk numbered, with the base (common ancestor), ours (current branch), and theirs (incoming branch) content clearly separated. Use the hunk numbers with git_conflict_resolve to resolve individual conflicts.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Path to the conflicted file (relative to repo root)
+        required: true
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Conflict Show
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_conflicts
+    description: List all files with unresolved merge conflicts. Shows each file's conflict type (both modified, deleted by us/theirs, added by both). Use git_conflict_show to see the 3-way diff for a specific file, and git_conflict_resolve to resolve conflicts.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Conflicts
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_diff
+    description: Show changes as a diff. Auto-fetches from origin when comparing against a remote ref (origin/*). Supports staged-only, stat-only, and file-scoped diffs.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: staged
+        type: boolean
+        description: If true, show staged (cached) changes only
+        required: false
+      - name: commit
+        type: string
+        description: Compare against this commit (e.g., 'HEAD~1', branch name)
+        required: false
+      - name: path
+        type: string
+        description: Limit diff to this file path
+        required: false
+      - name: stat_only
+        type: boolean
+        description: If true, show only file stats (insertions/deletions), not full diff
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Diff
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_fetch
+    description: Download objects and refs from a remote without merging. Most git tools auto-fetch when needed — use this only for explicit sync. Returns fetch result with branch context.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: remote
+        type: string
+        description: "Remote name (default: origin)"
+        required: false
+      - name: branch
+        type: string
+        description: Specific branch to fetch
+        required: false
+      - name: prune
+        type: boolean
+        description: Remove remote-tracking refs that no longer exist on the remote
+        required: false
+      - name: tags
+        type: boolean
+        description: Fetch all tags from the remote
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Fetch
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: git_init
+    description: Initialize a new git repository. Runs 'git init' in the project root or a specified directory, then refreshes IntelliJ's VCS mapping so the new repo is immediately recognized. Returns the initial branch name and repository path.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Directory to initialize. Defaults to the project root. Can be absolute or relative to the project root.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Init
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_log
+    description: "Show commit history. Supports filtering by author, date range, file path, and branch. Use max_count to limit results. Default: 20 commits."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: max_count
+        type: integer
+        description: "Maximum number of commits to show (default: 20)"
+        required: false
+      - name: format
+        type: string
+        description: "Output format: 'oneline', 'short', 'medium', 'full'"
+        required: false
+      - name: author
+        type: string
+        description: Filter commits by author name or email
+        required: false
+      - name: since
+        type: string
+        description: Show commits after this date (e.g., '2024-01-01', '2 weeks ago')
+        required: false
+      - name: until
+        type: string
+        description: Show commits before this date (e.g., '2024-12-31', '1 week ago')
+        required: false
+      - name: path
+        type: string
+        description: Show only commits touching this file
+        required: false
+      - name: branch
+        type: string
+        description: "Show commits from this branch (default: current)"
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Log
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_merge
+    description: Merge a branch into the current branch. Auto-fetches from origin when merging a remote branch (origin/*). Returns merge result with branch context.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: branch
+        type: string
+        description: Branch to merge into current branch
+        required: false
+      - name: message
+        type: string
+        description: Custom merge commit message
+        required: false
+      - name: no_ff
+        type: boolean
+        description: Create a merge commit even for fast-forward merges
+        required: false
+      - name: ff_only
+        type: boolean
+        description: Only merge if fast-forward is possible
+        required: false
+      - name: squash
+        type: boolean
+        description: Squash all commits into a single commit (requires manual commit after)
+        required: false
+      - name: abort
+        type: boolean
+        description: Abort an in-progress merge
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Merge
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_pull
+    description: "Fetch and integrate changes into the current branch. Supports rebase mode (rebase: true) and fast-forward-only (ff_only: true). Returns pull result with branch context."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: remote
+        type: string
+        description: "Remote name (default: origin)"
+        required: false
+      - name: branch
+        type: string
+        description: "Branch to pull (default: current tracking branch)"
+        required: false
+      - name: rebase
+        type: boolean
+        description: If true, rebase instead of merge when pulling
+        required: false
+      - name: ff_only
+        type: boolean
+        description: If true, only fast-forward (abort if not possible)
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Pull
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: git_push
+    description: Push commits to a remote repository. Auto-fetches from origin before pushing to detect divergence. Returns push result with remote URL and branch tracking status.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: remote
+        type: string
+        description: "Remote name (default: origin)"
+        required: false
+      - name: branch
+        type: string
+        description: "Branch to push (default: current)"
+        required: false
+      - name: force
+        type: boolean
+        description: Force push
+        required: false
+      - name: set_upstream
+        type: boolean
+        description: Set upstream tracking reference
+        required: false
+      - name: tags
+        type: boolean
+        description: Push all tags
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Push
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: git_rebase
+    description: "Rebase current branch onto another. Auto-fetches from origin when rebasing onto a remote branch (origin/*). Returns rebase result with branch context.  Interactive rebase (without a terminal editor): pass interactive: true and an 'operations' list of {commit, action} objects, where 'commit' is a non-blank short SHA prefix and 'action' is one of: pick (default), drop, squash, fixup, reword, edit. Commits not listed in operations keep their default 'pick' action. 'branch' is required when interactive is true. The 'reword' action requires a 'message' field with the new commit message. Example: operations: [{commit: 'abc1234', action: 'squash'}, {commit: 'def5678', action: 'drop'}, {commit: 'ghi9012', action: 'reword', message: 'Better commit message'}]"
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: branch
+        type: string
+        description: Branch to rebase onto
+        required: false
+      - name: onto
+        type: string
+        description: Rebase onto a specific commit (used with --onto)
+        required: false
+      - name: interactive
+        type: boolean
+        description: Start an interactive rebase. Requires 'operations' to apply changes programmatically.
+        required: false
+      - name: operations
+        type: array
+        description: List of {commit, action} objects for interactive rebase. Each 'commit' is a short SHA prefix; 'action' is pick/drop/squash/fixup/reword/edit. Commits not listed keep their default 'pick' action. The 'reword' action requires a 'message' field with the new commit message.
+        required: false
+      - name: autosquash
+        type: boolean
+        description: Automatically squash fixup! and squash! commits (requires interactive)
+        required: false
+      - name: exec
+        type: string
+        description: Shell command to run after each rebase step (e.g. 'make test')
+        required: false
+      - name: abort
+        type: boolean
+        description: Abort an in-progress rebase
+        required: false
+      - name: continue_rebase
+        type: boolean
+        description: Continue a paused rebase after resolving conflicts
+        required: false
+      - name: skip
+        type: boolean
+        description: Skip the current patch and continue rebase
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Rebase
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_remote
+    description: List, add, remove, or update remote repositories. Returns remote names and URLs.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: action
+        type: string
+        description: "Action: 'list' (default), 'add', 'remove', 'set_url', 'get_url'"
+        required: false
+      - name: name
+        type: string
+        description: Remote name (required for add/remove/set_url/get_url)
+        required: false
+      - name: url
+        type: string
+        description: Remote URL (required for add/set_url)
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Remote
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_reset
+    description: "Reset HEAD to a specific commit. Modes: 'soft' keeps changes staged, 'mixed' (default) unstages changes, 'hard' discards all changes. Can also reset a specific file path (unstages it)."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: commit
+        type: string
+        description: "Target commit (default: HEAD)"
+        required: false
+      - name: mode
+        type: string
+        description: "Reset mode: 'soft' (keep staged), 'mixed' (default, unstage), 'hard' (discard all changes)"
+        required: false
+      - name: path
+        type: string
+        description: Reset a specific file path (unstages it)
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Reset
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_revert
+    description: "Revert a commit by creating a new inverse commit. Does not delete history — safe for shared branches. Use no_commit: true to stage the revert without committing."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: commit
+        type: string
+        description: Commit SHA to revert
+        required: true
+      - name: no_commit
+        type: boolean
+        description: If true, revert changes to working tree without creating a commit
+        required: false
+      - name: no_edit
+        type: boolean
+        description: If true, use the default commit message without editing
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Revert
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_show
+    description: "Show details and diff for a specific commit. Returns commit message, author, date, and full diff. Use stat_only: true for a file-level summary without diff content. Use git_log for commit history."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: ref
+        type: string
+        description: "Commit SHA, branch, tag, or ref (default: HEAD)"
+        required: false
+      - name: stat_only
+        type: boolean
+        description: If true, show only file stats, not full diff content
+        required: false
+      - name: path
+        type: string
+        description: Limit output to this file path
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Show
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_stage
+    description: Stage one or more files for the next commit. Returns a confirmation of what was staged, along with counts of remaining staged, unstaged, and untracked files.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Single file path to stage
+        required: false
+      - name: paths
+        type: array
+        description: Multiple file paths to stage
+        required: false
+      - name: all
+        type: boolean
+        description: If true, stage all changes (including untracked files)
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Stage
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_stash
+    description: "Push, pop, apply, list, or drop stashed changes. Stash saves uncommitted work temporarily without committing. Use include_untracked: true to also stash new files."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: action
+        type: string
+        description: "Action: 'list' (default), 'push', 'pop', 'apply', 'drop'"
+        required: false
+      - name: message
+        type: string
+        description: Stash message (for push action)
+        required: false
+      - name: index
+        type: string
+        description: Stash index (for pop/apply/drop, e.g., 'stash@{0}')
+        required: false
+      - name: include_untracked
+        type: boolean
+        description: "For push: include untracked files"
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Stash
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_status
+    description: "Show working tree status including branch tracking info and stash count. Use verbose: true for full output including untracked files. When the project has multiple git repositories, returns an aggregate summary for all repos unless a specific 'repo' path is provided."
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: verbose
+        type: boolean
+        description: If true, show full 'git status' output including untracked files
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Status
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: git_tag
+    description: List, create, or delete tags. Supports annotated tags with messages, filtering by glob pattern, and sorting (e.g. '-creatordate' for newest first).
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: action
+        type: string
+        description: "Action: 'list' (default), 'create', 'delete'"
+        required: false
+      - name: name
+        type: string
+        description: Tag name (required for create/delete)
+        required: false
+      - name: commit
+        type: string
+        description: "Commit to tag (default: HEAD, for create)"
+        required: false
+      - name: message
+        type: string
+        description: Tag message (for annotated tags)
+        required: false
+      - name: annotate
+        type: boolean
+        description: Create an annotated tag (requires message)
+        required: false
+      - name: pattern
+        type: string
+        description: Glob pattern to filter tags (for list)
+        required: false
+      - name: sort
+        type: string
+        description: Sort field for list (e.g., '-creatordate' for newest first)
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Tag
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_unstage
+    description: Unstage files that were previously staged. Returns result with branch summary including staged/unstaged file counts.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Single file path to unstage
+        required: false
+      - name: paths
+        type: array
+        description: Multiple file paths to unstage
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Unstage
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: git_untrack
+    description: Remove files from git's index without deleting them from disk — equivalent to 'git rm --cached'. Use this to stop tracking files that are already committed. After untracking, the file will appear as untracked in git status. You usually want to also add the path to .gitignore afterward to prevent it from being re-staged. This is NOT the same as git_unstage (which only unstages staged-but-uncommitted changes) — git_untrack removes the file from the index so it is no longer tracked going forward. The file still exists in prior commits and history.
+    enabled: false
+    disabled_reason: "Agent has git via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Single file path to untrack
+        required: false
+      - name: paths
+        type: array
+        description: Multiple file paths to untrack
+        required: false
+      - name: recursive
+        type: boolean
+        description: "If true, also untrack files inside a directory (adds -r flag). Default: false"
+        required: false
+      - name: repo
+        type: string
+        description: "Optional: relative path of the git repository root to target (e.g. 'backend'). Only needed when the project contains multiple git repositories. Use git_status with no parameters to discover available repositories."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Git Untrack
+      readOnlyHint: False
+      destructiveHint: True
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: go_to_declaration
+    description: Navigate to the declaration of a symbol at a given file and line. Returns the source file path, line number, and a code snippet of the declaration. Accepts a fully-qualified name (e.g. 'com.example.MyClass.myMethod') as the 'symbol' parameter — when an FQN is provided, 'file' and 'line' are optional. Use get_symbol_info for documentation at a position, or get_documentation when you have the fully-qualified name.
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: Path to the file containing the symbol usage. Optional when 'symbol' is a fully-qualified name (e.g. 'com.example.MyClass')
+        required: false
+      - name: symbol
+        type: string
+        description: Name of the symbol to look up. Can be a simple name (requires file+line) or a fully-qualified name (e.g. 'com.example.MyClass.myMethod') to resolve without file+line
+        required: true
+      - name: line
+        type: integer
+        description: Line number where the symbol appears. Optional when 'symbol' is a fully-qualified name
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Go to Declaration
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: http_request
+    description: Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to a URL. Returns status code, headers, and response body. Supports custom headers, JSON/form-encoded bodies, cookies, authentication, and redirect control. Each request is shown in the IDE's Run panel for visibility. This tool is for API calls and form submissions — for reading web pages, use web_fetch instead.
+    enabled: false
+    disabled_reason: "Agent has curl via bash"
+    parameters:
+      - name: url
+        type: string
+        description: "Full URL to request (e.g., https://api.example.com/data)"
+        required: true
+      - name: method
+        type: string
+        description: "HTTP method: GET (default), POST, PUT, PATCH, DELETE"
+        required: false
+      - name: body
+        type: string
+        description: Request body (for POST/PUT/PATCH). Mutually exclusive with form_data
+        required: false
+      - name: auth
+        type: string
+        description: "Auth shorthand: 'bearer TOKEN' or 'basic user:pass'"
+        required: false
+      - name: follow_redirects
+        type: boolean
+        description: "Follow 3xx redirects (default: true)"
+        required: false
+      - name: timeout
+        type: integer
+        description: "Read timeout in seconds (default: 30)"
+        required: false
+      - name: max_chars
+        type: integer
+        description: "Maximum response body characters to return (default: 8000)"
+        required: false
+      - name: save_to
+        type: string
+        description: Save response body to this file path instead of returning it (for binary/large responses)
+        required: false
+      - name: show_headers
+        type: boolean
+        description: "Include response headers in output (default: false)"
+        required: false
+      - name: headers
+        type: object
+        description: Request headers as key-value pairs
+        required: false
+      - name: form_data
+        type: object
+        description: "Form-encoded body as key-value pairs (auto-sets Content-Type: application/x-www-form-urlencoded). Mutually exclusive with body"
+        required: false
+      - name: cookies
+        type: object
+        description: Cookies as key-value pairs (sent as Cookie header)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: HTTP Request
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: insert_after_symbol
+    description: Insert content after a symbol definition. PSI-aware — finds symbols by name, no line numbers needed. Auto-formats and optimizes imports immediately. Use for adding new methods after an existing one.
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: Absolute or project-relative path to the file containing the symbol
+        required: true
+      - name: symbol
+        type: string
+        description: Name of the symbol to insert after
+        required: true
+      - name: content
+        type: string
+        description: The content to insert after the symbol
+        required: true
+      - name: line
+        type: integer
+        description: "Optional: line number hint to disambiguate if multiple symbols share the same name"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Insert After Symbol
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: insert_before_symbol
+    description: Insert content before a symbol definition. PSI-aware — finds symbols by name, no line numbers needed. Auto-formats and optimizes imports immediately. Use for adding annotations, comments, or companion methods.
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: Absolute or project-relative path to the file containing the symbol
+        required: true
+      - name: symbol
+        type: string
+        description: Name of the symbol to insert before
+        required: true
+      - name: content
+        type: string
+        description: The content to insert before the symbol
+        required: true
+      - name: line
+        type: integer
+        description: "Optional: line number hint to disambiguate if multiple symbols share the same name"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Insert Before Symbol
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: interact_with_modal
+    description: Query or respond to a modal dialog that is blocking IDE operations. With no arguments, returns the dialog title, message text, available buttons, and current text-field contents. With a 'button' argument, clicks the named button to dismiss the dialog so the blocked tool call can continue. With a 'text_input' argument, sets the text in the first editable text field of the dialog (e.g. a commit message editor) — combine with 'button' to set the text and confirm in one call.
+    enabled: false
+    disabled_reason: "IDE modal dialog interaction, no agent value"
+    parameters:
+      - name: button
+        type: string
+        description: The button text to click (e.g. 'OK', 'Cancel', 'Yes', 'No'). Omit to inspect the dialog without interacting with it.
+        required: false
+      - name: text_input
+        type: string
+        description: Text to set in the first editable text field or text area of the dialog (e.g. a commit message). Can be combined with 'button' to set text and confirm in one call.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Interact With Modal
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_database_connections
+    description: Retrieves all configured database connections (data sources) in the project. For each connection returns its unique ID, name, DBMS, and driver name. Use the returned ID with other database tools. Requires the Database Tools and SQL plugin and the JetBrains AI Assistant plugin.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Database Connections
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_database_schemas
+    description: Retrieves a list of database schemas in the specified connection. For each schema returns its name and the database name (empty if not applicable). Set selectedOnly to true to list only schemas visible in the database tree.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: selectedOnly
+        type: boolean
+        description: True to list only schemas selected in the database tree; false (default) to list all
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Database Schemas
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_directory_tree
+    description: Returns a tree-formatted view of a directory's contents (like the 'tree' utility). Excluded directories (e.g. node_modules, build output) are skipped. Prefer this over shell 'ls' or 'find' for directory exploration.
+    enabled: false
+    disabled_reason: "Agent has ls/find via bash"
+    parameters:
+      - name: path
+        type: string
+        description: Directory path (absolute or project-relative). Defaults to project root if omitted.
+        required: false
+      - name: max_depth
+        type: integer
+        description: "Maximum depth to recurse (default: 3). Use 0 for unlimited."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Directory Tree
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_external_dirs
+    description: Lists all external directories currently attached as temporary read-only modules via attach_external_dir. Returns alias, module name, and absolute path for each. Use detach_external_dir with the alias to remove one.
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List External Dirs
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_project_files
+    description: List files in a project directory. All parameters are optional — call with no arguments to list all project files. This is the recommended first step when exploring an unfamiliar project, as it reveals the actual languages and structure before filtering. Use 'pattern' only once you already know the file types present.
+    enabled: false
+    disabled_reason: "Agent has find/ls via bash"
+    parameters:
+      - name: directory
+        type: string
+        description: Optional subdirectory to list (relative to project root)
+        required: false
+      - name: pattern
+        type: string
+        description: Optional glob pattern (e.g., '*.java', 'src/**/*.kt'). Omit when exploring an unfamiliar project — guessing a pattern for the wrong language returns nothing
+        required: false
+      - name: sort
+        type: string
+        description: "Sort order: 'name' (default, alphabetical), 'size' (largest first), 'modified' (most recently modified first)"
+        required: false
+      - name: min_size
+        type: integer
+        description: Only include files at least this many bytes
+        required: false
+      - name: max_size
+        type: integer
+        description: Only include files at most this many bytes
+        required: false
+      - name: modified_after
+        type: string
+        description: "Only include files modified after this time. Accepted: \"5m\", \"2026-03-28\", \"2026-03-28 16:57:30\", \"2026-03-28T16:57:30Z\""
+        required: false
+      - name: modified_before
+        type: string
+        description: Only include files modified before this time. Same formats as modified_after.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Project Files
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_recent_sql_queries
+    description: Retrieves recent and currently running queries for the given connection. Returns session ID, elapsed time (ms), state (running/finished/cancelled), completion status, and query text. Use cancel_sql_query with the session ID to cancel a running query. Requires a paid JetBrains AI subscription.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Recent SQL Queries
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_run_configuration_types
+    description: List all run configuration types registered in the IDE, including types from installed plugins (e.g. Node.js, Python, Flask, Gradle, JUnit, Micronaut, etc.). Returns each type's ID, display name, and available factory names. Use this before create_run_configuration to discover valid type IDs and factory names. Then use get_run_configuration_template to see the options available for a specific type.
+    enabled: false
+    disabled_reason: "User creates in IntelliJ"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Run Config Types
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_run_configurations
+    description: List all available run configurations in the project
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Run Configs
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_run_tabs
+    description: List active Run panel and Build panel tabs. Use the returned tab names with read_run_output or read_build_output.
+    enabled: false
+    disabled_reason: "IDE Run panel UI state, no agent value"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Run Tabs
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_schema_object_kinds
+    description: Retrieves supported schema object kinds for the given connection (e.g. TABLE, VIEW, PROCEDURE). Returns kind codes and human-readable names. Use the code with list_schema_objects to filter by type.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Schema Object Kinds
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_schema_objects
+    description: Retrieves database objects (tables, views, procedures, etc.) within a schema. Returns object names and their kinds. Use list_schema_object_kinds to discover valid kind codes. Pass null for kind to retrieve all objects.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: schemaName
+        type: string
+        description: Name of the schema
+        required: true
+      - name: databaseName
+        type: string
+        description: Name of the database the schema belongs to. Empty string if the DBMS has no databases.
+        required: true
+      - name: kind
+        type: string
+        description: Object kind code (from list_schema_object_kinds) to filter by; omit to retrieve all
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Schema Objects
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_scratch_files
+    description: List existing scratch files in the IDE scratch directory
+    enabled: false
+    disabled_reason: "Not useful for agent"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Scratch Files
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_terminals
+    description: List active terminal tabs with their names. Use tab names with read_terminal_output or write_terminal_input.
+    enabled: true
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Terminals
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_tests
+    description: List test classes and methods in the project. Returns fully-qualified test names with file paths and line numbers. Uses IntelliJ's test framework detection — works with JUnit, TestNG, pytest, and any other framework the IDE recognizes. Use file_pattern to filter (e.g., '*IntegrationTest*'). Use run_tests to execute discovered tests.
+    enabled: true
+    parameters:
+      - name: file_pattern
+        type: string
+        description: Optional glob pattern to filter test files (e.g., '*IntegrationTest*')
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Tests
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: list_themes
+    description: List all available IDE themes with their dark/light type
+    enabled: false
+    disabled_reason: "IDE appearance, no agent value"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: List Themes
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: mark_directory
+    description: Mark a directory as source root, test root, resources, excluded, etc.
+    enabled: false
+    disabled_reason: "User manages in IDE"
+    parameters:
+      - name: path
+        type: string
+        description: Directory path (absolute or project-relative)
+        required: true
+      - name: type
+        type: string
+        description: "Directory type: 'sources', 'test_sources', 'resources', 'test_resources', 'generated_sources', 'excluded', or 'unmark' to remove marking"
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Mark Directory
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: move_file
+    description: Move a file to a different directory using IntelliJ's refactoring engine when PSI is available. Language-aware IDE move handlers update imports, package declarations, and references where supported. Falls back to a plain VFS move only for files/directories the IDE cannot represent as PSI. The destination can be a directory path (file keeps its name) or a full target path including a new filename (move + rename in one step). The destination directory is created automatically (including any missing parents) if it does not exist.
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file to move (absolute or project-relative)
+        required: true
+      - name: destination
+        type: string
+        description: Destination path. Can be a directory (to move into it keeping the filename) or a full target path including a new filename (to move + rename). The destination directory is created automatically (including any missing parents) if it does not exist.
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Move File
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: open_in_editor
+    description: Open a file in the editor, optionally navigating to a specific line
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: Path to the file to open
+        required: true
+      - name: line
+        type: integer
+        description: "Optional: line number to navigate to after opening"
+        required: false
+      - name: focus
+        type: boolean
+        description: "Optional: if true (default), the editor gets focus. Set to false to open without stealing focus"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Open in Editor
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: optimize_imports
+    description: Manually remove unused imports and organize them according to code style
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Absolute or project-relative path to the file to optimize imports
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Optimize Imports
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: popup_respond
+    description: Resolve a pending IDE popup chooser opened by apply_action or apply_quickfix. When one of those tools opens a popup (e.g. an ambiguous-import chooser) the tool returns a popup_id and the list of choices instead of failing. Use this tool to either select a choice (action='select' with value_id or index) or dismiss the popup (action='cancel'). Selecting a substep choice is not yet supported.
+    enabled: false
+    disabled_reason: "Only needed for apply_action/apply_quickfix"
+    parameters:
+      - name: popup_id
+        type: string
+        description: The popup_id returned by the tool that opened the popup
+        required: true
+      - name: action
+        type: string
+        description: Either 'select' to choose a row, or 'cancel' to dismiss the popup
+        required: true
+      - name: value_id
+        type: string
+        description: Stable value_id of the row to select (preferred over 'index')
+        required: false
+      - name: index
+        type: integer
+        description: 0-based row index to select; only used when value_id is not provided
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Popup Respond
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: preview_table_data
+    description: Returns preview data for a table, view, or other table-like object as CSV. Use list_schema_objects to discover table names.
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: connectionId
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: schemaName
+        type: string
+        description: Name of the schema
+        required: true
+      - name: databaseName
+        type: string
+        description: Name of the database the schema belongs to. Empty string if not applicable.
+        required: true
+      - name: tableName
+        type: string
+        description: Name of the table or view
+        required: true
+      - name: maxRowCount
+        type: integer
+        description: "Maximum rows to return (default: 100)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Preview Table Data
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: prompt_user
+    description: "Ask the user a question and wait for their response. Blocks until the user replies (timeout: 120s, extensible — the user can request more time). Use options parameter to show quick-reply buttons. The user can also reply by typing in the chat input field and pressing Enter — a free-form reply is not restricted to the provided options."
+    enabled: true
+    parameters:
+      - name: question
+        type: string
+        description: Question to ask the user
+        required: true
+      - name: options
+        type: array
+        description: Reply options shown as quick-reply buttons (optional — the user can also type a free-form reply in the chat input)
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Prompt User
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: query_conversation_history
+    description: "Query conversation history with SQL-backed filters. Returns structured summaries of past conversations — what the user asked, what the agent replied, which tools were called, which files were touched — with stable UUID identifiers.  Default (no params): 5 most recent conversations, user message + agent reply only.  Retrieval (pick at most one; omit for last 5): - turn_id: fetch a specific conversation exchange by UUID - session_id: fetch all exchanges in a session - last_n + offset: most recent N exchanges (across all sessions)  Content filters (each is a case-insensitive substring match): - user_message: matches user prompt text AND human-typed nudges in that exchange - assistant_text: matches agent reply text - tool_name: exchanges where a tool matching this name was called (e.g. \"read_file\") - file_path: exchanges where a file matching this path was touched by a tool - branch: exchanges started on this git branch (prefix match) - agent_name: exchanges from sessions where agent name contains this (e.g. \"copilot\") - since / until: time range (flexible formats: \"5m\", \"2h\", \"2026-05-10\", ISO 8601)  Output control (all off by default): - include_thinking: include model reasoning blocks - include_tool_calls: include tool name, arguments, and output size - max_chars: total character budget (default 8000)  Navigation: each result includes prev_turn_id (UUID of the next-older exchange). To drill into an exchange: query_conversation_history(turn_id=\"uuid\", include_tool_calls=true) To page backward: query_conversation_history(last_n=5, offset=5) or use the prev_turn_id."
+    enabled: false
+    disabled_reason: "Redundant with Pi session history"
+    parameters:
+      - name: turn_id
+        type: string
+        description: Fetch a specific turn by UUID. Use prev_turn_id from a prior result to navigate.
+        required: false
+      - name: session_id
+        type: string
+        description: Fetch all turns in a specific session by UUID.
+        required: false
+      - name: last_n
+        type: integer
+        description: Number of most-recent turns to return (default 5 when no other retrieval param).
+        required: false
+      - name: offset
+        type: integer
+        description: Skip N most-recent turns for pagination (use with last_n).
+        required: false
+      - name: user_message
+        type: string
+        description: "Filter: turns where user prompt OR any human nudge contains this text (case-insensitive)."
+        required: false
+      - name: assistant_text
+        type: string
+        description: "Filter: turns where the assistant reply contains this text (case-insensitive)."
+        required: false
+      - name: tool_name
+        type: string
+        description: "Filter: turns where a tool matching this name was called (e.g. \"read_file\")."
+        required: false
+      - name: file_path
+        type: string
+        description: "Filter: turns where a file matching this path was touched by any tool."
+        required: false
+      - name: branch
+        type: string
+        description: "Filter: turns started on this git branch (prefix match)."
+        required: false
+      - name: agent_name
+        type: string
+        description: "Filter: turns from sessions where agent name contains this (e.g. \"copilot\", \"opencode\")."
+        required: false
+      - name: since
+        type: string
+        description: "Filter: turns since this time. Formats: \"5m\", \"2h\", \"2026-05-10\", ISO 8601."
+        required: false
+      - name: until
+        type: string
+        description: "Filter: turns until this time. Same formats as since."
+        required: false
+      - name: include_thinking
+        type: boolean
+        description: Include model reasoning blocks (default false).
+        required: false
+      - name: include_tool_calls
+        type: boolean
+        description: Include tool names, arguments, and output sizes (default false).
+        required: false
+      - name: max_chars
+        type: integer
+        description: Total character budget for the response (default 8000).
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Query Conversation History
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: read_build_output
+    description: Read output from a tab in the Build tool window (Gradle/Maven/compiler output)
+    enabled: false
+    disabled_reason: "Agent has bash for build/test output"
+    parameters:
+      - name: tab_name
+        type: string
+        description: "Name of the Build tab to read (default: currently selected or most recent). Use tab names shown in IntelliJ's Build tool window."
+        required: false
+      - name: max_chars
+        type: integer
+        description: "Maximum characters to return (default: 8000)"
+        required: false
+      - name: offset
+        type: integer
+        description: "Character offset to start from (default: -1 = show last max_chars chars). Use 0 to read from the beginning, or a previous end offset to paginate forward."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Read Build Output
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: read_file
+    description: Read a file via IntelliJ's editor buffer -- always returns the current in-memory content
+    enabled: false
+    disabled_reason: "Agent has Read tool"
+    parameters:
+      - name: path
+        type: string
+        description: Absolute or project-relative path to the file to read
+        required: true
+      - name: start_line
+        type: integer
+        description: "Optional: first line to read (1-based, inclusive)"
+        required: false
+      - name: end_line
+        type: integer
+        description: "Optional: last line to read (1-based, inclusive). Use with start_line to read a range"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Read File
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: read_ide_log
+    description: "Read recent IntelliJ IDE log entries with compact output.  FILTER is always a case-insensitive regex - use | for OR:   filter=\"ToolCallTracker|git_diff\"  SINCE / UNTIL narrow to a time window. All formats accepted:   Relative: \"5m\", \"30s\", \"2h\"   Time today: \"16:57:30\" or \"16:57\"   Date: \"2026-03-22\"   Date-time: \"2026-03-22 16:57:30\"   ISO 8601: \"2026-03-22T16:57:30Z\"  Output format: HH:mm:ss.SSS  LEVEL  ShortClass: message (date and thread-id stripped; logger shortened to simple class name) "
+    enabled: false
+    disabled_reason: "Agent can read logs via bash"
+    parameters:
+      - name: filter
+        type: string
+        description: "Case-insensitive regex. Use | for OR: \"ToolCallTracker|git_diff\""
+        required: false
+      - name: since
+        type: string
+        description: "Show entries at or after. Accepted: \"5m\", \"2h\", \"16:57:30\", \"2026-03-22 16:57:30\", \"2026-03-22T16:57:30Z\""
+        required: false
+      - name: until
+        type: string
+        description: Show entries at or before. Same formats as since.
+        required: false
+      - name: level
+        type: string
+        description: "Filter by level: INFO, WARN, ERROR (comma-separated). Default: all levels."
+        required: false
+      - name: lines
+        type: integer
+        description: "Max matching lines to return from the end (default: 200)."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Read IDE Log
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: read_run_output
+    description: Read output from a recent Run panel tab by name
+    enabled: false
+    disabled_reason: "Agent has bash for build/test output"
+    parameters:
+      - name: tab_name
+        type: string
+        description: "Name of the Run tab to read (default: most recent)"
+        required: false
+      - name: max_chars
+        type: integer
+        description: "Maximum characters to return (default: 8000)"
+        required: false
+      - name: offset
+        type: integer
+        description: "Character offset to start from (default: -1 = show last max_chars chars). Use 0 to read from the beginning, or a previous end offset to paginate forward."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Read Run Output
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: read_terminal_output
+    description: Read recent output from an integrated terminal tab. Returns the last N lines from the terminal buffer. Use list_terminals to see available tab names.
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
+    parameters:
+      - name: tab_name
+        type: string
+        description: Name of the terminal tab to read from. If omitted, reads from the currently selected terminal tab.
+        required: false
+      - name: max_lines
+        type: integer
+        description: "Maximum number of lines to return from the end of the terminal buffer (default: 50). Use 0 for the full buffer."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Read Terminal Output
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: redo
+    description: Redo the last N undone actions on a file using IntelliJ's UndoManager
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file to redo changes on
+        required: true
+      - name: count
+        type: integer
+        description: "Number of redo steps (default: 1)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Redo
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: refactor
+    description: Rename or safe-delete a symbol using IntelliJ's refactoring engine
+    enabled: true
+    parameters:
+      - name: operation
+        type: string
+        description: "Refactoring type: 'rename' or 'safe_delete'"
+        required: true
+      - name: file
+        type: string
+        description: Absolute or project-relative path to the file containing the symbol
+        required: true
+      - name: symbol
+        type: string
+        description: Name of the symbol to refactor (class, method, field, or variable)
+        required: true
+      - name: line
+        type: integer
+        description: Line number to disambiguate if multiple symbols share the same name
+        required: false
+      - name: new_name
+        type: string
+        description: New name for 'rename' operation. Required when operation is 'rename'
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Refactor
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: reload_from_disk
+    description: Force IntelliJ to refresh a file or directory from disk, picking up changes made by external tools
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Single file or directory path to reload (absolute or project-relative). Omit both 'path' and 'paths' to reload the entire project root.
+        required: false
+      - name: paths
+        type: array
+        description: Multiple file/directory paths to reload in one batch — array of strings. Use this for syncing many files at once (e.g., after a bulk external rewrite). Combined with 'path' if both are present.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Reload from Disk
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: reload_project_model
+    description: "Re-sync the project model for every registered external build system (Gradle, Maven, SBT, BSP/Bazel, and any other system the IDE supports). Equivalent to clicking \"Reload All Gradle Projects\" or \"Reimport Maven Projects\" in the IDE toolbar, but framework-agnostic — triggers a full project import for all registered systems in one call.  Use after: - Rebasing or merging branches that modify build files - Editing build files (build.gradle.kts, pom.xml, etc.) externally - Seeing \"Unresolved reference\" errors that a build-system sync would fix  Runs in the background; indexing starts after import completes. Returns the list of build systems that were reloaded."
+    enabled: false
+    disabled_reason: "User clicks Reload in IDE"
+    parameters:
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Reload Project Model
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: rename_file
+    description: Rename a file in place without moving it. Does NOT update import statements or references — use refactor(operation='rename') for reference-aware renames.
+    enabled: false
+    disabled_reason: "Plain rename without reference updates; agent has bash mv"
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file to rename (absolute or project-relative)
+        required: true
+      - name: new_name
+        type: string
+        description: New file name (just the filename, not a full path)
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Rename File
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: replace_symbol_body
+    description: Replace the entire definition of a symbol (method, class, field) by name -- no line numbers needed. Auto-formats and optimizes imports immediately on every call
+    enabled: true
+    parameters:
+      - name: file
+        type: string
+        description: Absolute or project-relative path to the file containing the symbol
+        required: true
+      - name: symbol
+        type: string
+        description: Name of the symbol to replace (method, class, function, or field)
+        required: true
+      - name: new_body
+        type: string
+        description: The complete new definition to replace the symbol with
+        required: true
+      - name: line
+        type: integer
+        description: "Optional: line number hint to disambiguate if multiple symbols share the same name"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Replace Symbol Body
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: run_command
+    description: "Run a shell command with paginated output. Prefer this over the built-in bash tool. Returns stdout/stderr with exit code. Use offset parameter to paginate large output. Default timeout: 60s. For interactive commands needing stdin, use run_in_terminal instead."
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
+    parameters:
+      - name: command
+        type: string
+        description: Shell command to execute (e.g., 'gradle build', 'cat file.txt')
+        required: true
+      - name: timeout
+        type: integer
+        description: "Timeout in seconds (default: 60)"
+        required: false
+      - name: title
+        type: string
+        description: Human-readable title for the Run panel tab. ALWAYS set this to a short descriptive name
+        required: false
+      - name: offset
+        type: integer
+        description: "Character offset to start output from (default: 0). Use for pagination when output is truncated"
+        required: false
+      - name: max_chars
+        type: integer
+        description: "Maximum characters to return per page (default: 8000)"
+        required: false
+    annotations:
+      title: Run Command
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: run_configuration
+    description: Execute an existing run configuration by name
+    enabled: true
+    parameters:
+      - name: name
+        type: string
+        description: Exact name of the run configuration
+        required: true
+      - name: wait_seconds
+        type: integer
+        description: "(Optional) Wait up to this many seconds for the run to complete (default: fire-and-forget). Use read_run_output after to get full output."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Run Configuration
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: run_in_terminal
+    description: "Run a command in IntelliJ's integrated terminal. Returns terminal output. Use for interactive commands that need stdin (prompts, REPL). For non-interactive commands with captured output, prefer run_command.  When the terminal is waiting for input: - For non-sensitive input (confirmations, choices, non-secret text): send it directly via write_terminal_input. - For sensitive input (passwords, tokens, secrets): NEVER ask for or handle the value yourself. Use prompt_user to notify the user, e.g. \"The terminal is waiting for your password. Please type it directly in the terminal.\" with options like \"Done\" / \"No, abort\". The user types the secret themselves."
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
+    parameters:
+      - name: command
+        type: string
+        description: The command to run in the terminal
+        required: true
+      - name: tab_name
+        type: string
+        description: Name for the terminal tab. If omitted, reuses the most recent agent-created tab or creates a new one
+        required: false
+      - name: new_tab
+        type: boolean
+        description: If true, always create a new terminal tab instead of reusing an existing one
+        required: false
+      - name: shell
+        type: string
+        description: Shell to use (e.g., 'bash', 'zsh'). If omitted, uses the default shell
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Run in Terminal
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+  - name: run_scratch_file
+    description: Run a scratch file using an appropriate run configuration
+    enabled: false
+    disabled_reason: "User runs in IDE"
+    parameters:
+      - name: name
+        type: string
+        description: Scratch file name with extension (e.g., 'test.kts', 'MyApp.java', 'hello.js')
+        required: true
+      - name: module
+        type: string
+        description: "Optional: module name for classpath (e.g., 'plugin-core')"
+        required: false
+      - name: interactive
+        type: boolean
+        description: "Optional: enable interactive/REPL mode (Kotlin scripts)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Run Scratch File
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: run_tests
+    description: Run tests by class, method, or wildcard pattern. Uses IntelliJ's built-in test runner — auto-detects the test framework (JUnit, TestNG, pytest, etc.) via ConfigurationContext. Falls back to the project's build tool for unresolvable targets; use the 'test_task' parameter when the project defines a custom test task (e.g., 'unitTest') instead of the standard 'test'. Returns pass/fail counts and failure details. Use list_tests to discover available test targets.
+    enabled: true
+    parameters:
+      - name: target
+        type: string
+        description: "Test target: fully qualified class class.method (e.g., 'MyTest.testFoo'), or pattern with wildcards (e.g., '*Test')"
+        required: true
+      - name: module
+        type: string
+        description: Optional module name (e.g., 'plugin-core')
+        required: false
+      - name: test_task
+        type: string
+        description: Build task name when the project does not use the standard 'test' task (e.g., 'unitTest'). Auto-detected from the project model if not specified.
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Run Tests
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: search_symbols
+    description: Search for classes, methods, or fields by name using IntelliJ's symbol index. Semantic search — finds symbols even if the text doesn't appear literally (e.g. inherited members). Use the 'scope' parameter to look up symbols inside library / JDK sources (after running download_sources). For textual/regex search across file contents, use search_text. For all usages of a specific symbol, use find_references.
+    enabled: true
+    parameters:
+      - name: query
+        type: string
+        description: Symbol name to search for, or '*' to list all symbols in the project
+        required: true
+      - name: type
+        type: string
+        description: "Optional: filter by type (class, method, field, property). Default: all types"
+        required: false
+      - name: scope
+        type: string
+        description: "Search scope: 'project' (default — all project sources), 'production' (non-test code only — files in sources, resources, generated_sources roots), 'tests' (test code only — files in test_sources, test_resources roots), 'libraries' (only library/JDK sources — use after download_sources to look up symbols in dependencies), or 'all' (project + libraries). Default 'project' keeps result counts small; switch when you need symbols declared in dependency JARs."
+        required: false
+      - name: max_results
+        type: integer
+        description: "Maximum results to return (default: 50 for exact, 200 for wildcard)"
+        required: false
+      - name: offset
+        type: integer
+        description: "Number of results to skip for pagination (default: 0)"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Search Symbols
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: search_text
+    description: Search for text or regex patterns across project files using IntelliJ's editor buffers. Returns file paths with line numbers and matching text. For semantic symbol lookup, use search_symbols instead. For finding all usages of a known symbol, use find_references.
+    enabled: true
+    parameters:
+      - name: query
+        type: string
+        description: Text or regex pattern to search for
+        required: true
+      - name: file_pattern
+        type: string
+        description: Optional glob pattern to filter files (e.g., '*.kt', '*.java')
+        required: false
+      - name: scope
+        type: string
+        description: "Search scope: 'project' (default — all project sources), 'production' (non-test code only — files in sources, resources, generated_sources roots), 'tests' (test code only — files in test_sources, test_resources roots), 'libraries' (only library/JDK sources — use after download_sources to look up symbols in dependencies), or 'all' (project + libraries). Default 'project' keeps result counts small; switch when you need symbols declared in dependency JARs."
+        required: false
+      - name: regex
+        type: boolean
+        description: "If true, treat query as regex. Default: false (literal match)"
+        required: false
+      - name: case_sensitive
+        type: boolean
+        description: "Case-sensitive search. Default: true"
+        required: false
+      - name: max_results
+        type: integer
+        description: "Maximum results to return (default: 100)"
+        required: false
+      - name: offset
+        type: integer
+        description: "Number of results to skip for pagination (default: 0)"
+        required: false
+      - name: context_lines
+        type: integer
+        description: "Lines of context before and after each match (default: 0). Reduces need for follow-up read_file calls."
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Search Text
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: set_theme
+    description: Change the IDE theme by name (e.g., 'Darcula', 'Light')
+    enabled: false
+    disabled_reason: "IDE appearance, no agent value"
+    parameters:
+      - name: theme
+        type: string
+        description: Theme name or partial name (e.g., 'Darcula', 'Light')
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Set Theme
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: show_diff
+    description: Open a visual diff viewer in the IDE comparing a file to proposed content or another file. This is a UI action — it opens a panel for the user, not a text response. Use git_diff for programmatic diff output.
+    enabled: false
+    disabled_reason: "UI action, not useful for agent"
+    parameters:
+      - name: file
+        type: string
+        description: Path to the first file
+        required: true
+      - name: file2
+        type: string
+        description: "Optional: path to second file for two-file comparison"
+        required: false
+      - name: content
+        type: string
+        description: "Optional: proposed new content to diff against the current file"
+        required: false
+      - name: title
+        type: string
+        description: "Optional: title for the diff viewer tab"
+        required: false
+    annotations:
+      title: Show Diff
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: suppress_inspection
+    description: Insert a suppress annotation or comment for a specific inspection at a given line
+    enabled: false
+    disabled_reason: "User applies in IDE"
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file containing the code to suppress
+        required: true
+      - name: line
+        type: integer
+        description: Line number where the inspection finding is located
+        required: true
+      - name: inspection_id
+        type: string
+        description: The inspection ID to suppress (e.g., 'SpellCheckingInspection')
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Suppress Inspection
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: test_database_connection
+    description: "Tests a database connection and returns diagnostic info: whether the connection is problematic (yes/no/unknown), DBMS type and version, JDBC driver info, and a summary of the connection attempt. Use list_database_connections to get the ID."
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
+    parameters:
+      - name: id
+        type: string
+        description: Unique connection ID from list_database_connections
+        required: true
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Test Database Connection
+      readOnlyHint: True
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: undo
+    description: "Undo the last N edit actions on a file using IntelliJ's UndoManager. Important: each write_file + auto-format counts as 2 undo steps."
+    enabled: true
+    parameters:
+      - name: path
+        type: string
+        description: Path to the file to undo changes on
+        required: true
+      - name: count
+        type: integer
+        description: "Number of undo steps (default: 1). Each write + auto-format counts as 2 steps"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Undo
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: False
+
+  - name: write_file
+    description: Write full file content, creating the file if it does not exist. Use this for both new files and full rewrites of existing files. Goes through IntelliJ's editor buffer so changes are immediately visible in the IDE. Auto-format and import optimization is deferred until turn end (controlled by auto_format_and_optimize_imports param). Use show_diff first to preview changes to the user before applying.
+    enabled: false
+    disabled_reason: "Agent has Write tool"
+    parameters:
+      - name: path
+        type: string
+        description: Absolute or project-relative path to the file to write or create
+        required: true
+      - name: content
+        type: string
+        description: Full file content to write (replaces entire file). Creates the file if it doesn't exist
+        required: true
+      - name: auto_format_and_optimize_imports
+        type: boolean
+        description: "Auto-format code AND optimize imports after writing (default: true). Formatting is DEFERRED until the end of the current turn or before git commit — safe for multi-step edits within a single turn. ⚠️ Import optimization REMOVES imports it considers unused — if you add imports in one edit and reference them in a later edit, set this to false or combine both changes in one edit"
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Write File
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: True
+      openWorldHint: False
+
+  - name: write_terminal_input
+    description: Send raw text or keystrokes to a running terminal (e.g. answer prompts, send Ctrl-C)
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
+    parameters:
+      - name: input
+        type: string
+        description: "Text or keystrokes to send. Supports escape sequences: {enter}, {tab}, {ctrl-c}, {ctrl-d}, {ctrl-z}, {escape}, {up}, {down}, {left}, {right}, {backspace}, \\n, \\t"
+        required: true
+      - name: tab_name
+        type: string
+        description: Name of the terminal tab to write to. If omitted, writes to the currently selected tab
+        required: false
+      - name: title
+        type: string
+        description: Optional label shown as the tool chip display text in the chat UI. Set this to a short, descriptive name for what this specific call does (e.g. 'Check CI for PR 784', 'Fix auth bug').
+        required: false
+    annotations:
+      title: Write Terminal Input
+      readOnlyHint: False
+      destructiveHint: False
+      idempotentHint: False
+      openWorldHint: True
+
+
+
+
+# Summary: 76 tools disabled, 59 tools kept
+#
+# KEPT TOOLS — the core value of IDE integration:
+#
+# CODE NAVIGATION (13 tools):
+#   find_file                     
+#   find_implementations          
+#   find_references               
+#   find_super_methods            
+#   get_call_hierarchy            
+#   get_class_outline             
+#   get_documentation             
+#   get_file_outline              
+#   get_symbol_info               
+#   get_type_hierarchy            
+#   go_to_declaration             
+#   search_symbols                
+#   search_text                   
+#
+# SEMANTIC EDITING (8 tools):
+#   edit_text                     
+#   format_code                   
+#   insert_after_symbol           
+#   insert_before_symbol          
+#   move_file                     
+#   optimize_imports              
+#   refactor                      
+#   replace_symbol_body           
+#
+# BUILD VALIDATION (2 tools):
+#   build_project                 
+#   get_compilation_errors        
+#
+# DIAGNOSTICS (2 tools):
+#   get_highlights                
+#   get_problems                  
+#
+# FILE OPERATIONS (4 tools):
+#   open_in_editor                
+#   redo                          
+#   reload_from_disk              
+#   undo                          
+#
+# DEBUGGING (12 tools):
+#   breakpoint_list               
+#   breakpoint_manage             
+#   debug_evaluate                
+#   debug_inspect_frame           
+#   debug_read_console            
+#   debug_run_to_line             
+#   debug_session_list            
+#   debug_session_start           
+#   debug_session_stop            
+#   debug_snapshot                
+#   debug_step                    
+#   debug_variable_detail         
+#
+# OTHER (18 tools):
+#   attach_external_dir           
+#   detach_external_dir           
+#   download_sources              
+#   get_active_file               
+#   get_coverage                  
+#   get_file_history              
+#   get_indexing_status           
+#   get_open_editors              
+#   get_project_dependencies      
+#   get_project_info              
+#   get_project_modules           
+#   list_external_dirs            
+#   list_run_configurations       
+#   list_terminals                
+#   list_tests                    
+#   prompt_user                   
+#   run_configuration             
+#   run_tests                     
+#

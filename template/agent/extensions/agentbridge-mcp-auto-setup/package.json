@@ -1,0 +1,17 @@
+{
+  "name": "agentbridge-mcp-auto-setup",
+  "version": "1.0.0",
+  "description": "Auto-detect IntelliJ AgentBridge MCP servers on startup, with manual re-scan",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "agentbridge",
+    "intellij",
+    "mcp",
+    "auto-discovery"
+  ]
+}

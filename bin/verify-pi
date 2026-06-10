@@ -72,7 +72,7 @@ echo ""
 # Packages
 echo "Packages:"
 SETUP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PACKAGES_FILE="$SETUP_DIR/config/packages"
+PACKAGES_FILE="$SETUP_DIR/template/agent/packages"
 mapfile -t REQUIRED_PKGS < <(grep -v '^\s*#' "$PACKAGES_FILE" | grep -v '^\s*$')
 
 for pkg in "${REQUIRED_PKGS[@]}"; do

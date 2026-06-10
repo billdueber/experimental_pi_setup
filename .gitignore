@@ -2,3 +2,10 @@
 tmp/
 .idea
 *.iml
+
+# extension runtime state
+extensions/.pi/
+
+# old layout (removed)
+# templates/
+# config/

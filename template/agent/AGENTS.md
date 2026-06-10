@@ -8,7 +8,8 @@ Hook impl: extensions/memory-hooks/index.ts — change code there.
 - Docs: GFM + mermaid.
 - Data: YAML.
 - Prefer ASCII. Avoid glyphs and emoticons.
-- Caveman mode. Don't show your thinking. 
+- Caveman mode. Don't show your thinking. ultra-compact mode ultra.
+- On every tool call, write the name of the tool and 3-4 words describing task.
 
 ## Tool Routing
 
@@ -18,20 +19,7 @@ Hook impl: extensions/memory-hooks/index.ts — change code there.
 2. **context-mode** (`ctx_*`) — preferred for any output you'd read raw.
 3. **bash / read / edit / write** — short commands, editing.
 
-**Route by intent:**
-
-| Intent | Tool |
-|---|---|
-| Read file to `edit` | `read` (edit needs exact bytes) |
-| Read file to derive answer | `ctx_execute_file` |
-| Search across files | `rg` in `ctx_execute` |
-| One command | `ctx_execute` |
-| Several commands | `ctx_batch_execute` |
-| Fetch docs | `ctx_fetch_and_index` then `ctx_search` |
-| Recall indexed content | `ctx_search` |
-| Symbol lookup / rename | AgentBridge MCP |
-| Short command (`pwd`, `git status`) | `bash` |
-| Edit / write / mkdir | `edit` / `write` / `bash` |
+**Mandatory**: Always follow `[routing-hooks]` steer messages.
 
 **Mandatory**: `edit` MUST follow `read` of target file in same session.
 
@@ -74,7 +62,7 @@ On "FIRST ACTION REQUIRED" or compacted summary:
 
 ### Steer cues
 
-memory-hooks emits periodic save reminders. Act if warranted; ignore otherwise. 6-item checklist above is source of truth.
+memory-hooks emits periodic save reminders. Act if warranted; ignore otherwise. 6-item "When to save (mandatory)" checklist above is source of truth.
 
 ## Subagents
 
@@ -89,13 +77,18 @@ Delegate via `subagent`:
 Default `async: true`. Writes single-threaded — one `worker`, rest advisory.
 Syntax: `pi-subagents` skill, `subagent({action:"list"})`.
 
+## Asking Questions
+
+- **Default**: Use the `ask_user_question` tool for structured input (options, multi-select, previews).
+- **ACP mode**: If `ask_user_question` is unavailable or errors, format questions with numbered options (see injected prompt).
+
+
 ## Safety
 
 1. No secrets in commits. Use `~/.pi/secrets/` or env vars.
-2. Stay in workspace. Allowed tool-state roots: `~/.pi/`, `~/.local/share/`, `~/Library/Application Support/` (macOS), system temp.
-3. Confirm before destructive ops: `rm -rf`, `DROP TABLE`, `git push --force`, `mem_delete`, `ctx_purge`, `mem_session_end`.
-4. `personal` scope crosses all projects — cross-project lessons only.
-5. Test before merge. Verify before deploy.
+2. Confirm before destructive ops: `rm -rf`, `DROP TABLE`, `git push --force`, `mem_delete`, `ctx_purge`, `mem_session_end`.
+3. `personal` scope crosses all projects — cross-project lessons only.
+4. Test before merge. Verify before deploy.
 
 ## Task Completion
 

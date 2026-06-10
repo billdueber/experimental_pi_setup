@@ -1,0 +1,55 @@
+{
+  "defaultProvider": "copilot",
+  "defaultModel": "gpt-4.1",
+  "compaction": {
+    "enabled": true,
+    "auto": true
+  },
+  "retry": {
+    "maxRetries": 3,
+    "backoffMs": 1000
+  },
+  "packages": [
+    "@the-forge-flow/ultra-compress-pi",
+    "@mrclrchtr/supi-extras",
+    "pi-boomerang",
+    "pi-qq",
+    "pi-subagents",
+    "@pi-vault/pi-usage",
+    "@mrclrchtr/supi-context",
+    "@juicesharp/rpiv-ask-user-question",
+    "gentle-engram",
+    "@aliou/pi-guardrails",
+    "@narumitw/pi-statusline",
+    "@sting8k/pi-vcc",
+    "context-mode",
+    "pi-mcp-adapter",
+    "@luxusai/pi-hindsight",
+    "@vectorize-io/hindsight-all"
+  ],
+  "extensions": [
+    "@aliou/pi-guardrails",
+    "@luxusai/pi-hindsight"
+  ],
+  "guardrails": {
+    "pathAccess": {
+      "mode": "ask",
+      "allowPaths": [
+        ".pi/",
+        ".mcp.json"
+      ]
+    },
+    "permissionGate": {
+      "autoDeny": [
+        "rm -rf /",
+        "mkfs",
+        "dd if="
+      ]
+    }
+  },
+  "model": "qwen/qwen3-235b-a22b-2507",
+  "endpoint": "https://openrouter.ai/api/v1",
+  "provider": "openai",
+  "port": 1789,
+  "binary": ""
+}

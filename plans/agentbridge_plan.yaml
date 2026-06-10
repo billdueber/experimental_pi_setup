@@ -2,10 +2,11 @@
 # Auto-detect IntelliJ AgentBridge MCP server on Pi startup
 
 overview: >
-  A Pi extension that runs at session_start to automatically detect an
-  IntelliJ AgentBridge MCP server whose project matches the current
-  workspace, then write/merge the MCP config so Pi can use it without
-  manual setup.
+  A Pi extension that runs at session_start to automatically detect
+  every IntelliJ AgentBridge MCP server on ports 8642-8662, then
+  write/merge the project-specific MCP config so Pi can use each one
+  without manual setup. Each server is configured as
+  agentbridge_<project-name> in the project-local .pi/mcp.json.
 
 steps:
   - id: determine-root
@@ -15,64 +16,97 @@ steps:
       (not a git repo), fall back to `process.cwd()`. Store the resolved
       root path for comparison.
 
+  - id: load-tools-config
+    title: Load agentbridge tools config
+    details: >
+      Read agentbridge_tools.yaml from the same directory as the
+      extension. Extract all tools with enabled: false into the
+      excludeTools array. This config is the source of truth for
+      which tools should be excluded from Pi. If the file is missing
+      or malformed, notify the user and exit.
+
   - id: scan-ports
-    title: Scan ports 8642-8662 for a live MCP server
+    title: Scan ports 8642-8662 for all live MCP servers
     details: >
       For each port in the range, make an HTTP POST to
       `http://127.0.0.1:{port}/mcp` with a JSON-RPC get_project_info
       request: {"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_project_info","arguments":{}}}
       Use a short timeout (~500 ms per port) so the full scan finishes
-      in under ~10 seconds. Skip ports that connection-refuse or time out.
+      in under ~12 seconds. Skip ports that connection-refuse or time out.
+      Collect ALL responsive servers — do not stop on first match.
 
-  - id: parse-and-match
-    title: Parse and match the response
+  - id: parse-projects
+    title: Parse project paths from all found servers
     details: >
-      The response result.content[0].text contains lines like
-      "Path: /Users/foo/bar". Extract the Path value via regex.
-      Compare (case-sensitive, trailing-slash-normalized) against the
-      project root from step 1. If no match, continue scanning; if a
-      match is found, stop.
+      For each responsive server, extract the Path value from the
+      get_project_info response (lines like "Path: /Users/foo/bar").
+      Extract the project directory name from the path as the
+      project identifier (e.g., /Users/foo/my-app -> my-app).
+      Each server becomes: { port, projectPath, projectName }.
 
   - id: write-config
     title: Write/merge .pi/mcp.json
     details: >
       Read the existing .pi/mcp.json (if any); create it if absent.
-      Set or update the agentbridge entry under mcpServers with the
-      matched port, directTools list, and excludeTools list.
-      Merge with any existing keys so other MCP servers are preserved.
-      Write atomically (write to .pi/mcp.json.tmp, then rename).
+      For each discovered server, create an entry named
+      agentbridge_<project-name> (e.g., agentbridge_my-app).
+      Each entry has: url, directTools: false, excludeTools.
+      Remove any existing agentbridge_* entries that are no longer
+      found. Preserve all other MCP servers. Write atomically
+      (write to .pi/mcp.json.tmp, then rename).
+
+  - id: validate
+    title: Validate MCP connections
+    details: >
+      After writing the config, verify that Pi can connect to each
+      discovered server by making a simple tools/list request.
+      Report which servers validated successfully and which failed.
 
   - id: notify
     title: Notify the user
     details: >
-      On success: notify with the matched port. On no match found:
-      warn (non-blocking, no error). On write failure: error message
-      with reason.
+      On success: notify with count of discovered servers and their
+      project names. If no servers found: notify that IntelliJ may
+      not be running or AgentBridge may not be enabled. On write
+      failure: error message with reason. On partial validation
+      failure: report which servers failed.
 
   - id: lifecycle
     title: Extension registration and lifecycle
     details: >
-      Place the extension at .pi/extensions/agentbridge-discover.ts
-      (project-local) or ~/.pi/agent/extensions/agentbridge-discover.ts
-      (global). Hook into session_start with reason "startup" so it
-      runs once per Pi launch. Gate behind ctx.isProjectTrusted()
-      before writing project-local files. Make scan-and-write async
-      and non-blocking.
+      The extension is installed globally at
+      ~/.pi/agent/extensions/agentbridge-discover/ via bin/install-pi.
+      The agentbridge_tools.yaml config lives in the same directory.
+      Hook into session_start with reason "startup" so it runs every
+      time Pi launches. Make scan-and-write async and non-blocking.
+      No idempotency guard — runs fresh every time.
+      Also register a skill (agentbridge-discover) so users can run
+      it manually via /agentbridge-discover.
 
   - id: edge-cases
     title: Edge cases to handle
     details: >
-      Multiple matching ports: use the first match (lowest port).
+      Multiple servers on different ports: configure all of them.
+      Same project on multiple ports: use the lowest port.
       Port scan in progress / IDE not ready: if no server found,
-      silently skip. Existing .pi/mcp.json with a different port:
-      overwrite (current IDE instance is authoritative). User override
-      of directTools: detect and preserve. Non-HTTP MCP server on a
-      port: catch non-JSON responses and skip.
+      notify user and exit. Existing .pi/mcp.json with stale
+      agentbridge_* entries: remove them. All agentbridge_* entries
+      are overwritten unconditionally. Non-HTTP MCP server on a port:
+      catch non-JSON responses and skip. Missing or malformed
+      agentbridge_tools.yaml: notify user and exit.
 
 files:
-  - path: .pi/extensions/agentbridge-discover.ts
+  - path: ~/.pi/agent/extensions/agentbridge-discover/index.ts
     action: create
-    description: The extension source file
+    description: The extension source file (installed globally via bin/install-pi)
+
+  - path: ~/.pi/agent/extensions/agentbridge-discover/package.json
+    action: create
+    description: Extension manifest
+
+  - path: ~/.pi/agent/extensions/agentbridge-discover/agentbridge_tools.yaml
+    action: copy
+    description: Tools config with enabled flags (copied from config/agentbridge_tools.yaml)
 
   - path: .pi/mcp.json
     action: created_at_runtime
@@ -80,38 +114,32 @@ files:
 
 mcp_config_template:
   mcpServers:
-    agentbridge:
+    agentbridge_<project-name>:
       url: "http://127.0.0.1:{port}/mcp"
-      directTools:
-        - search_symbols
-        - find_references
-        - go_to_declaration
-        - find_implementations
-        - get_file_outline
-        - search_text
-        - refactor
-        - replace_symbol_body
-        - read_file
-        - write_file
-        - run_tests
-      excludeTools:
-        - get_chat_html
-        - get_notifications
-        - set_theme
-        - list_themes
+      directTools: false
+      excludeTools: "# array of tool names from agentbridge_tools.yaml where enabled: false"
 
 testing:
-  - scenario: Pi inside git project with IntelliJ open
-    expected: .pi/mcp.json created with correct port
+  - scenario: Single IntelliJ instance open
+    expected: .pi/mcp.json created with one agentbridge_<name> entry
 
-  - scenario: Pi inside git project without IntelliJ
-    expected: No file created, no error
+  - scenario: Multiple IntelliJ instances open
+    expected: .pi/mcp.json created with one entry per discovered server
 
-  - scenario: Pi outside a git repo
-    expected: CWD used as root, scan proceeds normally
+  - scenario: No IntelliJ running
+    expected: No agentbridge_* entries, user notified
 
-  - scenario: AgentBridge on non-default port (e.g. 8650)
-    expected: Port 8650 detected and written
+  - scenario: Same project on multiple ports
+    expected: Only lowest port used for that project
 
-  - scenario: Existing .pi/mcp.json with another MCP server
-    expected: agentbridge merged in without clobbering existing entries
+  - scenario: Existing .pi/mcp.json with other MCP servers
+    expected: agentbridge_* entries added, other entries preserved
+
+  - scenario: Stale agentbridge_* entries in config
+    expected: Removed if server no longer found
+
+  - scenario: agentbridge_tools.yaml missing or malformed
+    expected: User notified, extension exits
+
+  - scenario: IntelliJ running but AgentBridge not enabled
+    expected: No server found, user notified

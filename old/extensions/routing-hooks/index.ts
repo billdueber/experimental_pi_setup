@@ -91,7 +91,7 @@ export default function routingHooks(pi: ExtensionAPI) {
   const readPaths = new Set<string>();
   const hintCounts = new Map<string, number>();
   const hintedExtensions = new Set<string>();
-  const HINT_ESCALATE_AFTER = 1;
+  const HINT_ESCALATE_AFTER = 0;
   let agentbridgeAvailable: boolean | null = null;
   let abLastFailedAt = 0;
   let sourceReadHinted = false;

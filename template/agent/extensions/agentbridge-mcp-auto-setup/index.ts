@@ -1,0 +1,358 @@
+/**
+ * AgentBridge MCP Auto-Setup Extension
+ *
+ * Automatically detects IntelliJ AgentBridge MCP servers on
+ * ports 8642-8662, then writes/merges the project-specific MCP config
+ * so Pi can use each one without manual setup.
+ *
+ * - Auto-scans on startup (session_start)
+ * - Manual re-scan via /agentbridge-scan command or agentbridge_scan tool
+ */
+
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { Type } from "typebox";
+import { execSync } from "node:child_process";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as http from "node:http";
+import { parse as parseYaml } from "yaml";
+
+const PORT_RANGE_START = 8642;
+const PORT_RANGE_END = 8662;
+const PORT_TIMEOUT_MS = 500;
+const MCP_PATH = "/mcp";
+
+interface DiscoveredServer {
+  port: number;
+  projectPath: string;
+  projectName: string;
+}
+
+/**
+ * Load agentbridge_tools.yaml and extract tools with enabled: false
+ */
+function loadExcludeTools(extensionDir: string): string[] | null {
+  const yamlPath = path.join(extensionDir, "agentbridge_tools.yaml");
+  if (!fs.existsSync(yamlPath)) {
+    return null;
+  }
+
+  const content = fs.readFileSync(yamlPath, "utf-8");
+  const doc = parseYaml(content) as { tools?: Array<{ name?: string; enabled?: boolean }> };
+
+  if (!doc?.tools || !Array.isArray(doc.tools)) {
+    return null;
+  }
+
+  const excludeTools: string[] = [];
+  for (const tool of doc.tools) {
+    if (tool.name && tool.enabled === false) {
+      excludeTools.push(tool.name);
+    }
+  }
+
+  return excludeTools;
+}
+
+/**
+ * Make a JSON-RPC request to an MCP server
+ */
+function mcpRequest(
+  port: number,
+  method: string,
+  params: any
+): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params,
+    });
+
+    const req = http.request(
+      {
+        hostname: "127.0.0.1",
+        port,
+        path: MCP_PATH,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+        },
+        timeout: PORT_TIMEOUT_MS,
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (chunk) => (data += chunk));
+        res.on("end", () => {
+          try {
+            resolve(JSON.parse(data));
+          } catch (e) {
+            reject(new Error(`Invalid JSON response from port ${port}`));
+          }
+        });
+      }
+    );
+
+    req.on("error", reject);
+    req.on("timeout", () => {
+      req.destroy();
+      reject(new Error(`Timeout on port ${port}`));
+    });
+
+    req.write(body);
+    req.end();
+  });
+}
+
+/**
+ * Extract project path from get_project_info response
+ */
+function extractProjectPath(response: any): string | null {
+  const text = response?.result?.content?.[0]?.text;
+  if (!text) return null;
+
+  const pathMatch = text.match(/Path:\s*(.+)/);
+  if (pathMatch) {
+    return pathMatch[1].trim().replace(/\/$/, "");
+  }
+  return null;
+}
+
+/**
+ * Extract project name from path (last directory component)
+ */
+function extractProjectName(projectPath: string): string {
+  return path.basename(projectPath);
+}
+
+/**
+ * Scan ports 8642-8662 for ALL live AgentBridge MCP servers
+ */
+async function scanAllPorts(): Promise<DiscoveredServer[]> {
+  const servers: DiscoveredServer[] = [];
+  const seenProjects = new Map<string, number>();
+
+  for (let port = PORT_RANGE_START; port <= PORT_RANGE_END; port++) {
+    try {
+      const response = await mcpRequest(port, "tools/call", {
+        name: "get_project_info",
+        arguments: {},
+      });
+
+      const projectPath = extractProjectPath(response);
+      if (projectPath) {
+        const projectName = extractProjectName(projectPath);
+
+        const existingPort = seenProjects.get(projectName);
+        if (existingPort === undefined || port < existingPort) {
+          seenProjects.set(projectName, port);
+        }
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  for (const [projectName, port] of seenProjects) {
+    servers.push({
+      port,
+      projectPath: "",
+      projectName,
+    });
+  }
+
+  return servers;
+}
+
+/**
+ * Write/merge .pi/mcp.json with agentbridge configs
+ */
+function writeConfig(
+  projectRoot: string,
+  servers: DiscoveredServer[],
+  excludeTools: string[]
+): void {
+  const configDir = path.join(projectRoot, ".pi");
+  const configPath = path.join(configDir, "mcp.json");
+  const tmpPath = configPath + ".tmp";
+
+  let config: any = { mcpServers: {} };
+  if (fs.existsSync(configPath)) {
+    try {
+      config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+      if (!config.mcpServers) config.mcpServers = {};
+    } catch {
+      config = { mcpServers: {} };
+    }
+  }
+
+  // Remove stale agentbridge_* entries
+  const currentNames = new Set(
+    servers.map((s) => `agentbridge_${s.projectName}`)
+  );
+  for (const key of Object.keys(config.mcpServers)) {
+    if (key.startsWith("agentbridge_") && !currentNames.has(key)) {
+      delete config.mcpServers[key];
+    }
+  }
+
+  // Add/update entries for each discovered server
+  for (const server of servers) {
+    const entryName = `agentbridge_${server.projectName}`;
+    config.mcpServers[entryName] = {
+      url: `http://127.0.0.1:${server.port}/mcp`,
+      directTools: false,
+      excludeTools,
+    };
+  }
+
+  if (!fs.existsSync(configDir)) {
+    fs.mkdirSync(configDir, { recursive: true });
+  }
+
+  fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2) + "\n");
+  fs.renameSync(tmpPath, configPath);
+}
+
+/**
+ * Validate MCP connection
+ */
+async function validateConnection(port: number): Promise<boolean> {
+  try {
+    const response = await mcpRequest(port, "tools/list", {});
+    return !!response?.result;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Core scan-and-configure logic. Returns a human-readable result string.
+ */
+async function scanAndConfigure(): Promise<string> {
+  const extensionDir = path.dirname(__filename);
+
+  const excludeTools = loadExcludeTools(extensionDir);
+  if (excludeTools === null) {
+    return (
+      "[agentbridge-scan] agentbridge_tools.yaml not found or malformed. " +
+      "Cannot determine which tools to exclude."
+    );
+  }
+
+  const servers = await scanAllPorts();
+  if (servers.length === 0) {
+    return (
+      "[agentbridge-scan] No AgentBridge MCP server found on ports " +
+      `${PORT_RANGE_START}-${PORT_RANGE_END}. IntelliJ may not be running ` +
+      "or AgentBridge may not be enabled."
+    );
+  }
+
+  let projectRoot: string;
+  try {
+    projectRoot = execSync("git rev-parse --show-toplevel", {
+      encoding: "utf-8",
+      timeout: 5000,
+    }).trim();
+  } catch {
+    projectRoot = process.cwd();
+  }
+
+  try {
+    writeConfig(projectRoot, servers, excludeTools);
+  } catch (err: any) {
+    return `[agentbridge-scan] Failed to write .pi/mcp.json: ${err.message}`;
+  }
+
+  // Validate connections
+  const validationResults: { name: string; port: number; valid: boolean }[] =
+    [];
+  for (const server of servers) {
+    const valid = await validateConnection(server.port);
+    validationResults.push({
+      name: `agentbridge_${server.projectName}`,
+      port: server.port,
+      valid,
+    });
+  }
+
+  const failed = validationResults.filter((r) => !r.valid);
+  const succeeded = validationResults.filter((r) => r.valid);
+
+  if (failed.length > 0) {
+    const failedList = failed
+      .map((f) => `${f.name} (port ${f.port})`)
+      .join(", ");
+    return (
+      `[agentbridge-scan] Discovered ${servers.length} server(s). ` +
+      `Config written. Validation failed for: ${failedList}`
+    );
+  }
+
+  const names = succeeded.map((s) => s.name).join(", ");
+  return (
+    `[agentbridge-scan] Discovered ${servers.length} server(s): ` +
+    `${names}. Config written to .pi/mcp.json.`
+  );
+}
+
+export default function agentbridgeMcpAutoSetup(pi: ExtensionAPI) {
+  // Register slash command for manual re-scan
+  pi.registerCommand("agentbridge-scan", {
+    description:
+      "Scan ports 8642-8662 for AgentBridge MCP servers and update .pi/mcp.json",
+    handler: async (_args, ctx) => {
+      ctx.ui.notify("Scanning for AgentBridge servers...", "info");
+      const result = await scanAndConfigure();
+      ctx.ui.notify(result, "info");
+    },
+  });
+
+  // Register tool so the LLM can trigger a scan (works in ACP mode)
+  pi.registerTool({
+    name: "agentbridge_scan",
+    label: "AgentBridge Scan",
+    description:
+      "Scan local ports for IntelliJ AgentBridge MCP servers and update .pi/mcp.json. " +
+      "Use after starting IntelliJ or when AgentBridge connectivity changes.",
+    promptSnippet:
+      "Scan for AgentBridge MCP servers and configure Pi to use them",
+    promptGuidelines: [
+      "Use agentbridge_scan when the user needs to discover or reconnect to IntelliJ AgentBridge.",
+      "Use agentbridge_scan if AgentBridge tools are not responding and IntelliJ may have restarted.",
+    ],
+    parameters: Type.Object({}),
+    async execute() {
+      const result = await scanAndConfigure();
+      // Extract server names for mcp connect instructions
+      const serverNames = result.match(/agentbridge_\w+/g) || [];
+      const connectInstructions = serverNames.length > 0
+        ? `\n\nTo connect, call: mcp({ connect: "${serverNames[0]}" })`
+        : "";
+      return {
+        content: [
+          {
+            type: "text",
+            text: result + connectInstructions,
+          },
+        ],
+      };
+    },
+  });
+
+  // Auto-scan on startup
+  pi.on("session_start", async (_event, _ctx) => {
+    const result = await scanAndConfigure();
+    pi.sendMessage(
+      {
+        customType: "agentbridge-scan-result",
+        content: result,
+        display: "hidden",
+      },
+      { deliverAs: "steer" }
+    );
+  });
+}

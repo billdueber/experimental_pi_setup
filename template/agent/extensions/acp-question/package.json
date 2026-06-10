@@ -1,0 +1,16 @@
+{
+  "name": "acp-question",
+  "version": "1.0.0",
+  "description": "Instructs agent to format questions with numbered options",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "acp",
+    "question",
+    "prompt-engineering"
+  ]
+}

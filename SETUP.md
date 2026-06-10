@@ -32,6 +32,23 @@
 
 All recommended tools are optional. Agents fall back to standard alternatives if a tool is not installed. Install via `brew install <tool>` on macOS or see links above for other platforms.
 
+## Repository Layout
+
+```
+template/              # single source of truth — mirrors ~/.pi/agent/
+  agent/
+    AGENTS.md          # → ~/.pi/agent/AGENTS.md
+    settings.json      # → ~/.pi/agent/settings.json
+    mcp.json           # → ~/.pi/agent/mcp.json
+    packages           # → used by bin/install-pi + bin/verify-pi
+    acp_intellij.json  # → ~/.jetbrains/acp.json (when enabled)
+    skills/            # → ~/.pi/agent/skills/
+    extensions/        # → ~/.pi/agent/extensions/
+bin/                   # install, verify, upgrade scripts
+docs/                  # additional documentation
+plans/                 # planning documents
+```
+
 ## Quick Start
 
 ```bash
@@ -85,11 +102,11 @@ pi
 - **AgentBridge** (optional): IDE-native code intelligence via JetBrains plugin (port 8642). Requires running JetBrains IDE with AgentBridge plugin. See [AgentBridge Integration](docs/agentbridge-integration.md).
 
 ### Skills
-Skills are deployed from `templates/skills/` to `~/.pi/agent/skills/` by `bin/install-pi`.
+Skills are deployed from `template/agent/skills/` to `~/.pi/agent/skills/` by `bin/install-pi`.
 - **agentbridge**: Auto-loaded when tasks involve symbol operations or refactoring. Documents all AgentBridge MCP tools and refactor workflows.
 
 ### Extensions
-Extensions are deployed from `extensions/` to `~/.pi/agent/extensions/` by `bin/install-pi`.
+Extensions are deployed from `template/agent/extensions/` to `~/.pi/agent/extensions/` by `bin/install-pi`.
 - **memory-hooks**: Session memory triggers (decision detection, checkpoint cues)
 - **routing-hooks**: Tool routing enforcement (bash redirect, read-before-edit, AGENTS.md gate)
 
@@ -209,9 +226,8 @@ lsof -i :1789
 - If behind a proxy: `gh auth login --hostname github.com --git-protocol https`
 
 ### AGENTS.md not generated
-- `install-pi` copies from `templates/AGENTS.md` to the git root.
-- Verify: `git rev-parse --show-toplevel` returns the expected directory.
-- Manual: `cp templates/AGENTS.md $(git rev-parse --show-toplevel)/AGENTS.md`
+- `install-pi` copies from `template/agent/AGENTS.md` to the git root.
+- Manual: `cp template/agent/AGENTS.md $(git rev-parse --show-toplevel)/AGENTS.md`
 
 ### MCP servers not loading
 - Check `.mcp.json` is in the project root (not `setup/pi/`).

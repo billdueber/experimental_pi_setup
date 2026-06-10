@@ -13,8 +13,8 @@ and of course any SKILL can be used with pi or any other harness.
 
 See also:
 - `setup/pi/pi.plan.md` -- full implementation plan with analysis and alternatives
-- `setup/pi/templates/AGENTS.md` -- the generated agent behavioral config
-- `setup/pi/config/settings.json` -- the source-of-truth package list
+- `template/agent/AGENTS.md` -- the generated agent behavioral config
+- `template/agent/settings.json` -- the source-of-truth package list
 - `docs/gui.md` -- pi-studio GUI (separate install, not covered here)
 
 ---
@@ -864,7 +864,7 @@ context-mode is configured separately (see above).
 
 **Type:** Skill (not a package) | **Token cost:** Zero (loaded on-demand) | **Driven by:** Skill auto-loading on task keywords
 
-A skill file deployed from `templates/skills/agentbridge/SKILL.md` to `~/.pi/agent/skills/agentbridge/`. Provides comprehensive documentation for all AgentBridge MCP tools.
+A skill file deployed from `template/agent/skills/agentbridge/SKILL.md` to `~/.pi/agent/skills/agentbridge/`. Provides comprehensive documentation for all AgentBridge MCP tools.
 
 ### What it does
 
@@ -875,7 +875,7 @@ A skill file deployed from `templates/skills/agentbridge/SKILL.md` to `~/.pi/age
 
 ### Deployment
 
-Deployed by `bin/install-pi` from `templates/skills/agentbridge/` to `~/.pi/agent/skills/agentbridge/`. No npm install required — it's a markdown skill file.
+Deployed by `bin/install-pi` from `template/agent/skills/agentbridge/` to `~/.pi/agent/skills/agentbridge/`. No npm install required — it's a markdown skill file.
 
 ### How it's driven
 
@@ -917,13 +917,13 @@ Deployed by `bin/install-pi` from `templates/skills/agentbridge/` to `~/.pi/agen
 
 | Touchpoint | Packages configured there |
 |------------|--------------------------|
-| `config/settings.json` `packages` array | All 15 |
-| `config/settings.json` `extensions` array | @aliou/pi-guardrails |
-| `config/settings.json` `guardrails` object | @aliou/pi-guardrails |
-| `config/settings.json` `vcc` object | @sting8k/pi-vcc |
-| `config/settings.json` `boomerang` object | pi-boomerang |
-| `config/settings.json` `supiExtras` object | @mrclrchtr/supi-extras |
-| `config/settings.json` `ultraCompress` object | @the-forge-flow/ultra-compress-pi |
+| `template/agent/settings.json` `packages` array | All 15 |
+| `template/agent/settings.json` `extensions` array | @aliou/pi-guardrails |
+| `template/agent/settings.json` `guardrails` object | @aliou/pi-guardrails |
+| `template/agent/settings.json` `vcc` object | @sting8k/pi-vcc |
+| `template/agent/settings.json` `boomerang` object | pi-boomerang |
+| `template/agent/settings.json` `supiExtras` object | @mrclrchtr/supi-extras |
+| `template/agent/settings.json` `ultraCompress` object | @the-forge-flow/ultra-compress-pi |
 | `PI_STATUSLINE_PRESET` env var | @narumitw/pi-statusline |
 | `CONTEXT_MODE_STORAGE` / `CONTEXT_MODE_FTS` env vars | context-mode |
 | `ULTRA_COMPRESS_PROFILE` / `ULTRA_COMPRESS_THRESHOLD` env vars | @the-forge-flow/ultra-compress-pi |

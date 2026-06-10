@@ -1,0 +1,11 @@
+{
+  "name": "supi-context-tool",
+  "version": "1.0.0",
+  "description": "Registers a get_context_usage tool for AI-callable context analysis",
+  "private": true,
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}

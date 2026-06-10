@@ -1,0 +1,9 @@
+{
+  "name": "routing-hooks",
+  "version": "1.0.0",
+  "description": "Enforce tool routing rules for pi agent sessions",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}

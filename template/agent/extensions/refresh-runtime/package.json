@@ -1,0 +1,16 @@
+{
+  "name": "refresh-runtime",
+  "version": "1.0.0",
+  "description": "Provides a tool to trigger runtime reload",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "keywords": [
+    "pi",
+    "pi-extension",
+    "reload",
+    "refresh",
+    "runtime"
+  ]
+}

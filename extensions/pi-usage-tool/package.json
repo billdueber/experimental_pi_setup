@@ -1,0 +1,11 @@
+{
+  "name": "pi-usage-tool",
+  "version": "1.0.0",
+  "description": "Registers a get_usage_stats tool for aggregated usage statistics",
+  "private": true,
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}

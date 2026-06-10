@@ -2,162 +2,287 @@
 # Goal: slim down exposed MCP tools, minimize token usage and LLM calls
 # Principle: if the agent can do it via bash/ctx_execute, or the user
 #            should do it manually in IntelliJ, disable it.
-# Agent can always ask the user to do something in the actual IDE.
-
-# Categories:
-#   git          — agent has git via bash
-#   database     — agent can use bash DB CLIs
-#   terminal     — agent has bash
-#   build_output — agent has bash for build/test output
-#   file_ops     — agent has Read/Write/Edit tools
-#   ide_ui       — no agent value, noise, or redundant with Pi tools
-#   java_niche   — niche, agent can ask user to do in IDE
-#   run_config   — user creates/manages in IntelliJ
-#   ide_log      — agent can read logs via bash
-#   debugging    — user should debug interactively in IDE
-#   project_info — agent can read build files directly
-#   ide_specific — user actions in IDE
-#   symbol_ops   — redundant with edit_text
-#   ide_actions  — user performs these in IDE
+#
+# What we KEEP: tools that provide unique IDE integration value that
+# bash/ctx_execute CANNOT replicate — semantic code navigation, PSI-aware
+# refactoring, and symbol-level editing.
 
 disabled_tools:
 
-  # --- Git (26 tools) — agent has git via bash ---
+  # --- Git (26) ---
   - name: git_blame
+    reason: "Agent has git via bash"
   - name: git_branch
+    reason: "Agent has git via bash"
   - name: git_cherry_pick
+    reason: "Agent has git via bash"
   - name: git_commit
+    reason: "Agent has git via bash"
   - name: git_config
+    reason: "Agent has git via bash"
   - name: git_conflict_resolve
+    reason: "Agent has git via bash"
   - name: git_conflict_show
+    reason: "Agent has git via bash"
   - name: git_conflicts
+    reason: "Agent has git via bash"
   - name: git_diff
+    reason: "Agent has git via bash"
   - name: git_fetch
+    reason: "Agent has git via bash"
   - name: git_init
+    reason: "Agent has git via bash"
   - name: git_log
+    reason: "Agent has git via bash"
   - name: git_merge
+    reason: "Agent has git via bash"
   - name: git_pull
+    reason: "Agent has git via bash"
   - name: git_push
+    reason: "Agent has git via bash"
   - name: git_rebase
+    reason: "Agent has git via bash"
   - name: git_remote
+    reason: "Agent has git via bash"
   - name: git_reset
+    reason: "Agent has git via bash"
   - name: git_revert
+    reason: "Agent has git via bash"
   - name: git_show
+    reason: "Agent has git via bash"
   - name: git_stage
+    reason: "Agent has git via bash"
   - name: git_stash
+    reason: "Agent has git via bash"
   - name: git_status
+    reason: "Agent has git via bash"
   - name: git_tag
+    reason: "Agent has git via bash"
   - name: git_unstage
+    reason: "Agent has git via bash"
   - name: git_untrack
+    reason: "Agent has git via bash"
 
-  # --- Database (10 tools) — agent can use bash DB CLIs ---
+  # --- Database (10) ---
   - name: execute_sql_query
+    reason: "Agent can use bash DB CLIs"
   - name: cancel_sql_query
+    reason: "Agent can use bash DB CLIs"
   - name: list_database_connections
+    reason: "Agent can use bash DB CLIs"
   - name: list_database_schemas
+    reason: "Agent can use bash DB CLIs"
   - name: list_schema_object_kinds
+    reason: "Agent can use bash DB CLIs"
   - name: list_schema_objects
+    reason: "Agent can use bash DB CLIs"
   - name: preview_table_data
+    reason: "Agent can use bash DB CLIs"
   - name: test_database_connection
+    reason: "Agent can use bash DB CLIs"
   - name: get_database_object_description
+    reason: "Agent can use bash DB CLIs"
   - name: list_recent_sql_queries
+    reason: "Agent can use bash DB CLIs"
 
-  # --- Terminal (4 tools) — agent has bash ---
+  # --- Terminal (4) ---
   - name: run_in_terminal
+    reason: "Agent has bash via ctx_execute"
   - name: run_command
+    reason: "Agent has bash via ctx_execute"
   - name: read_terminal_output
+    reason: "Agent has bash via ctx_execute"
   - name: write_terminal_input
+    reason: "Agent has bash via ctx_execute"
 
-  # --- Build output (3 tools) — agent has bash for build/test output ---
+  # --- Build output (3) ---
   - name: read_build_output
+    reason: "Agent has bash for build/test output"
   - name: read_run_output
-  - name: get_indexing_status
+    reason: "Agent has bash for build/test output"
+#  - name: get_indexing_status
+#    reason: "Agent has bash for build/test output"
 
-  # --- File ops (5 tools) — agent has Read/Write/Edit ---
-  # AgentBridge reads from IntelliJ buffer (unsaved edits), but for most
-  # agent work the filesystem version is sufficient. If you need to see
-  # unsaved IDE state, re-enable read_file.
+  # --- File ops (4) ---
   - name: read_file
+    reason: "Agent has Read tool"
   - name: write_file
+    reason: "Agent has Write tool"
   - name: rename_file
-  - name: move_file
+    reason: "Plain rename without reference updates; agent has bash mv"
   - name: delete_file
+    reason: "Agent has bash rm"
 
-  # --- IDE UI / noise (13 tools) — no agent value or redundant ---
-  - name: list_themes            # IDE appearance, no agent value
-  - name: set_theme              # IDE appearance, no agent value
-  - name: get_notifications      # IDE notification center, no agent value
-  - name: popup_respond          # IDE modal dialog interaction
-  - name: interact_with_modal    # IDE modal dialog interaction
-  - name: query_conversation_history  # redundant with Pi session history
-  - name: http_request           # agent has curl via bash
-  - name: add_to_dictionary      # spell-check, no agent value
-  - name: list_run_tabs          # IDE Run panel UI state
-  - name: list_directory_tree    # agent has ls/find
-  - name: list_project_files     # agent has find/ls
-  - name: prompt_user            # agent has ask_user_question
-  - name: get_active_file        # agent has read_file
+  # --- IDE UI / noise (14) ---
+  - name: list_themes
+    reason: "IDE appearance, no agent value"
+  - name: set_theme
+    reason: "IDE appearance, no agent value"
+  - name: get_notifications
+    reason: "IDE notification center, no agent value"
+  - name: query_conversation_history
+    reason: "Redundant with Pi session history"
+  - name: http_request
+    reason: "Agent has curl via bash"
+  - name: add_to_dictionary
+    reason: "Spell-check, no agent value"
+  - name: list_run_tabs
+    reason: "IDE Run panel UI state, no agent value"
+  - name: list_directory_tree
+    reason: "Agent has ls/find via bash"
+  - name: list_project_files
+    reason: "Agent has find/ls via bash"
+#  - name: prompt_user
+#    reason: "Agent has ask_user_question"
+#  - name: get_active_file
+#    reason: "Agent has read_file"
+#  - name: get_open_editors
+#    reason: "IDE UI state, no agent value"
+  - name: show_diff
+    reason: "UI action, not useful for agent"
+  - name: interact_with_modal
+    reason: "IDE modal dialog interaction, no agent value"
 
-  # --- Java niche (1 tool) — agent can ask user to do in IDE ---
-  - name: convert_java_to_kotlin
+  # --- Quick-fix / intention system (4) ---
+  - name: apply_action
+    reason: "Complex quick-fix system, user can do in IDE"
+  - name: apply_quickfix
+    reason: "Complex quick-fix system, user can do in IDE"
+  - name: get_action_options
+    reason: "Only needed for apply_action"
+  - name: get_available_actions
+    reason: "Only needed for apply_action"
+  - name: popup_respond
+    reason: "Only needed for apply_action/apply_quickfix"
 
-  # --- Run config creation/management (6 tools) — user creates in IntelliJ ---
+  # --- Run config / testing (5) ---
   - name: create_run_configuration
+    reason: "User creates in IntelliJ"
   - name: delete_run_configuration
+    reason: "User manages in IntelliJ"
   - name: edit_run_configuration
+    reason: "User manages in IntelliJ"
   - name: get_run_configuration_template
+    reason: "User creates in IntelliJ"
   - name: list_run_configuration_types
-  - name: run_configuration         # user should run configs interactively
+    reason: "User creates in IntelliJ"
+#  - name: run_configuration
+#    reason: "User can run configs in IDE"
+#  - name: list_run_configurations
+#    reason: "User can see configs in IDE"
+#  - name: list_tests
+#    reason: "User can discover tests in IDE"
+#  - name: run_tests
+#    reason: "User can run tests in IDE or agent via bash"
 
-  # --- IDE log (1 tool) — agent can read logs via bash ---
+#  # --- Debugging (12) ---
+#  - name: debug_evaluate
+#    reason: "User should debug interactively"
+#  - name: debug_inspect_frame
+#    reason: "User should debug interactively"
+#  - name: debug_read_console
+#    reason: "User should debug interactively"
+#  - name: debug_run_to_line
+#    reason: "User should debug interactively"
+#  - name: debug_session_list
+#    reason: "User should debug interactively"
+#  - name: debug_session_start
+#    reason: "User should debug interactively"
+#  - name: debug_session_stop
+#    reason: "User should debug interactively"
+#  - name: debug_snapshot
+#    reason: "User should debug interactively"
+#  - name: debug_step
+#    reason: "User should debug interactively"
+#  - name: debug_variable_detail
+#    reason: "User should debug interactively"
+#  - name: breakpoint_list
+#    reason: "User manages breakpoints"
+#  - name: breakpoint_manage
+#    reason: "User manages breakpoints"
+
+  # --- IDE project info (3) ---
+#  - name: get_project_dependencies
+#    reason: "Agent can read build.gradle/pom.xml directly"
+#  - name: get_project_modules
+#    reason: "Agent can read build.gradle/pom.xml directly"
+#  - name: get_project_info
+#    reason: "Agent can discover from build files"
+
+  # --- IDE-specific actions (7) ---
+  - name: edit_project_structure
+    reason: "User manages in IDE Project Structure dialog"
+  - name: reload_project_model
+    reason: "User clicks Reload in IDE"
+#  - name: download_sources
+#    reason: "User downloads in IDE"
+#  - name: get_coverage
+#    reason: "Niche, agent can run tests via bash"
+  - name: suppress_inspection
+    reason: "User applies in IDE"
+  - name: mark_directory
+    reason: "User manages in IDE"
+  - name: convert_java_to_kotlin
+    reason: "Niche, agent can ask user in IDE"
+
+  # --- Scratch files (3) ---
+  - name: create_scratch_file
+    reason: "Agent has write_file"
+  - name: list_scratch_files
+    reason: "Not useful for agent"
+  - name: run_scratch_file
+    reason: "User runs in IDE"
+
+  # --- External dirs (3) ---
+#  - name: attach_external_dir
+#    reason: "User manages in IDE"
+#  - name: list_external_dirs
+#    reason: "User manages in IDE"
+#  - name: detach_external_dir
+#    reason: "User manages in IDE"
+
+  # --- IDE log (1) ---
   - name: read_ide_log
+    reason: "Agent can read logs via bash"
 
-  # --- Debugging (11 tools) — user should debug interactively in IDE ---
-  - name: debug_evaluate
-  - name: debug_inspect_frame
-  - name: debug_read_console
-  - name: debug_run_to_line
-  - name: debug_session_list
-  - name: debug_session_start
-  - name: debug_session_stop
-  - name: debug_snapshot
-  - name: debug_step
-  - name: debug_variable_detail
-  - name: breakpoint_manage          # user manages breakpoints in IDE
-
-  # --- IDE project info (3 tools) — agent can read build files directly ---
-  - name: get_project_dependencies   # read build.gradle/pom.xml directly
-  - name: get_project_modules        # read build.gradle/pom.xml directly
-  - name: get_project_info           # agent can discover from build files
-
-  # --- IDE-specific actions (6 tools) — user performs in IDE ---
-  - name: edit_project_structure     # user manages in IDE Project Structure dialog
-  - name: reload_project_model       # user clicks Reload in IDE
-  - name: download_sources           # user downloads in IDE
-  - name: get_coverage               # niche, agent can run tests via bash
-  - name: show_diff                  # UI action, not useful for agent
-  - name: get_open_editors           # IDE UI state, no agent value
-
-  # --- Symbol ops (4 tools) — redundant with edit_text ---
-  - name: insert_after_symbol        # edit_text can do the same thing
-  - name: insert_before_symbol       # edit_text can do the same thing
-  - name: replace_symbol_body        # edit_text can do the same thing
-  - name: get_action_options         # used with apply_action, but complex flow
-
-  # --- Scratch files (3 tools) — user manages in IDE ---
-  - name: create_scratch_file        # agent has write_file
-  - name: list_scratch_files         # not useful for agent
-  - name: run_scratch_file           # user runs in IDE
-
-  # --- External dirs (2 tools) — user manages in IDE ---
-  - name: list_external_dirs         # user manages in IDE
-  - name: detach_external_dir        # user manages in IDE
-
-  # --- Other IDE actions (2 tools) — user performs in IDE ---
-  - name: suppress_inspection        # user applies in IDE
-  - name: mark_directory             # user manages in IDE
-
-# Summary: 99 tools disabled, 36 tools kept
-# Kept tools provide unique IDE integration value that bash/ctx_execute
-# cannot replicate: code navigation via IntelliJ index, refactoring,
-# text editing, build validation, inspections, and symbol search.
+# Summary: 115 tools disabled, 20 tools kept
+#
+# KEPT TOOLS — the core value of IDE integration:
+#
+# CODE NAVIGATION (8 tools):
+#   go_to_declaration    — Navigate to symbol definition (PSI-aware)
+#   find_references      — Find all usages of a symbol
+#   find_implementations — Find implementations of interfaces/classes
+#   find_file            — Find files by name (IDE index, smarter than bash)
+#   search_symbols       — Semantic symbol search
+#   search_text          — Text/regex search across project
+#   get_type_hierarchy   — Class supertype/subtype hierarchy
+#   get_call_hierarchy   — Who calls this function
+#   find_super_methods   — Method override chain
+#   get_documentation    — Javadoc/KDoc for any symbol
+#   get_symbol_info      — Symbol info at file position
+#   get_file_outline     — File structure (classes, methods, fields)
+#   get_class_outline    — Full API of any class by FQN
+#
+# SEMANTIC EDITING (7 tools):
+#   edit_text            — Surgical find-and-replace with auto-format
+#   insert_after_symbol  — Add code after symbol (PSI-aware)
+#   insert_before_symbol — Add code before symbol (PSI-aware)
+#   replace_symbol_body  — Replace entire method/class by name
+#   refactor             — Rename/safe-delete with reference updates
+#   move_file            — Move with import/reference updates (refactoring!)
+#   optimize_imports     — Clean up imports
+#   format_code          — Format code
+#
+# BUILD VALIDATION (2 tools):
+#   build_project         — Trigger compilation
+#   get_compilation_errors — Fast error check
+#
+# DIAGNOSTICS (2 tools):
+#   get_highlights — Rich diagnostics with quick-fix action names
+#   get_problems   — Editor problems/warnings
+#
+# FILE OPERATIONS (3 tools):
+#   open_in_editor    — Open file in editor
+#   reload_from_disk  — Refresh from external changes
+#   undo / redo       — Undo/redo changes

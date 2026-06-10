@@ -5,7 +5,8 @@
 tools:
   - name: add_to_dictionary
     description: Add a word to the project spell-check dictionary
-    enabled: true
+    enabled: false
+    disabled_reason: "Spell-check, no agent value"
     parameters:
       - name: word
         type: string
@@ -24,7 +25,8 @@ tools:
 
   - name: apply_action
     description: "Invoke a named IDE quick-fix or intention action at a specific file and line. Action names come from get_highlights or get_available_actions output. Use 'symbol' (preferred) or 'column' to position the caret at the correct symbol. Use 'option' to select a radio-button or checkbox in a dialog the action may show (get options first with get_action_options). Use 'dry_run: true' to preview changes as a diff without applying them. Tip: use optimize_imports to fix all missing imports at once."
-    enabled: true
+    enabled: false
+    disabled_reason: "Complex quick-fix system, user can do in IDE"
     parameters:
       - name: file
         type: string
@@ -67,7 +69,8 @@ tools:
 
   - name: apply_quickfix
     description: Apply an IntelliJ quick-fix by inspection ID at a specific file and line. The inspection_id comes from run_inspections output. For quick-fixes by action name (from get_highlights), use apply_action instead.
-    enabled: true
+    enabled: false
+    disabled_reason: "Complex quick-fix system, user can do in IDE"
     parameters:
       - name: file
         type: string
@@ -218,7 +221,8 @@ tools:
 
   - name: cancel_sql_query
     description: Cancels a running database query by its session ID. Use list_recent_sql_queries to find the session ID of the running query.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: sessionId
         type: string
@@ -237,7 +241,8 @@ tools:
 
   - name: convert_java_to_kotlin
     description: Convert Java files to Kotlin using IntelliJ's bundled J2K converter. Creates .kt files alongside the originals, formats and optimizes imports, and deletes the original .java files on success. Some advanced constructs (e.g. complex generics, static initializers) may need manual adjustment after conversion. Requires the Kotlin plugin to be installed and enabled for the target module.
-    enabled: true
+    enabled: false
+    disabled_reason: "Niche, agent can ask user in IDE"
     parameters:
       - name: files
         type: array
@@ -256,7 +261,8 @@ tools:
 
   - name: create_run_configuration
     description: "Create a new run configuration of any type supported by the IDE. Workflow: (1) call list_run_configuration_types to find the type ID, (2) call get_run_configuration_template with that type ID to get a JSON schema showing all configurable options and their defaults, (3) call this tool with the type ID and a 'config' JSON object matching the schema. The config object is validated against the schema — an error is returned immediately if any key is unknown or has the wrong type. Shell Script configs (type 'ShConfigurationType' or 'Shell Script') support script_path (file) or script_text (inline), plus interpreter_path, script_options, and execute_in_terminal — no template needed for Shell Script."
-    enabled: true
+    enabled: false
+    disabled_reason: "User creates in IntelliJ"
     parameters:
       - name: name
         type: string
@@ -347,7 +353,8 @@ tools:
 
   - name: create_scratch_file
     description: Create a temporary scratch file with the given name and content
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has write_file"
     parameters:
       - name: name
         type: string
@@ -576,7 +583,8 @@ tools:
 
   - name: delete_file
     description: Delete a file from the project. This is permanent and cannot be undone with the undo tool.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash rm"
     parameters:
       - name: path
         type: string
@@ -595,7 +603,8 @@ tools:
 
   - name: delete_run_configuration
     description: Delete a run configuration by name
-    enabled: true
+    enabled: false
+    disabled_reason: "User manages in IntelliJ"
     parameters:
       - name: name
         type: string
@@ -652,7 +661,8 @@ tools:
 
   - name: edit_project_structure
     description: View and modify module dependencies, libraries, SDKs, and project structure
-    enabled: true
+    enabled: false
+    disabled_reason: "User manages in IDE Project Structure dialog"
     parameters:
       - name: action
         type: string
@@ -703,7 +713,8 @@ tools:
 
   - name: edit_run_configuration
     description: Edit an existing run configuration's arguments, environment, or working directory
-    enabled: true
+    enabled: false
+    disabled_reason: "User manages in IntelliJ"
     parameters:
       - name: name
         type: string
@@ -793,7 +804,8 @@ tools:
 
   - name: execute_sql_query
     description: "Executes a SQL query against the given database connection. Reports execution status (success or error). For SELECT queries, returns data in CSV format. For INSERT/UPDATE/DELETE, returns row-count info. Use list_database_connections to get the connectionId. Use list_database_schemas to find the databaseName (empty string if the DBMS has no databases). Use list_schema_objects to find the schemaName. Warning: write operations are not guarded — use a read-only database user for safety."
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -967,7 +979,8 @@ tools:
 
   - name: get_action_options
     description: Run an intention action and capture any dialog it shows, without applying changes. Returns the radio-button / checkbox options from the dialog so the agent can call apply_action with the 'option' parameter to select one. If the action makes changes without a dialog, returns the diff preview and then undoes it. Use 'symbol' (preferred) or 'column' to position the caret at the correct symbol.
-    enabled: true
+    enabled: false
+    disabled_reason: "Only needed for apply_action"
     parameters:
       - name: file
         type: string
@@ -1017,7 +1030,8 @@ tools:
 
   - name: get_available_actions
     description: "Get quick-fix and intention action names available at a specific file and line. Without 'column'/'symbol': returns highlight-based quick-fixes (errors/warnings with fixes). With 'symbol' or 'column': also returns context-aware intention actions at that symbol position (refactoring, conversions, etc. — the full Alt+Enter menu). Use 'symbol' (preferred) to auto-detect the column from the symbol name. Use apply_action to invoke one, or optimize_imports to fix all missing imports at once."
-    enabled: true
+    enabled: false
+    disabled_reason: "Only needed for apply_action"
     parameters:
       - name: file
         type: string
@@ -1140,7 +1154,8 @@ tools:
 
   - name: get_database_object_description
     description: Retrieves the structure of a database object (columns, types, keys, indexes) within a particular schema as a hierarchical text representation. In case of ambiguity returns definition of all applicable objects. Use list_schema_object_kinds to discover valid kind values.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -1306,7 +1321,8 @@ tools:
 
   - name: get_notifications
     description: Get recent IntelliJ balloon notifications
-    enabled: true
+    enabled: false
+    disabled_reason: "IDE notification center, no agent value"
     parameters:
       - name: title
         type: string
@@ -1404,7 +1420,8 @@ tools:
 
   - name: get_run_configuration_template
     description: "Get a JSON schema describing all configurable options for a run configuration type. Use list_run_configuration_types first to find valid type IDs. The returned schema shows all available properties with their types, defaults, and descriptions. Pass an object whose keys and values match the schema properties as the 'config' parameter to create_run_configuration. Example: get_run_configuration_template(type='Application') → schema → create_run_configuration(name='My App', type='Application', config={...})."
-    enabled: true
+    enabled: false
+    disabled_reason: "User creates in IntelliJ"
     parameters:
       - name: type
         type: string
@@ -1486,6 +1503,7 @@ tools:
   - name: git_blame
     description: Show per-line authorship for a file. Returns commit hash, author, and date for each line. Use line_start/line_end to blame a specific range. Use get_file_history for commit-level history.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -1517,6 +1535,7 @@ tools:
   - name: git_branch
     description: "List, create, switch, or delete branches. After create or switch, returns branch context: tracking status, ahead/behind counts, and uncommitted changes."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: action
         type: string
@@ -1556,6 +1575,7 @@ tools:
   - name: git_cherry_pick
     description: "Apply specific commits from another branch onto the current branch. Use no_commit: true to apply changes without committing. If conflicts occur, resolve them and use continue_pick: true."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: commits
         type: array
@@ -1591,6 +1611,7 @@ tools:
   - name: git_commit
     description: "Commit staged changes with a message. By default stages ALL changes first (modified, deleted, and new untracked files) — equivalent to 'git add -A && git commit'. Set all: false to commit only what is already staged. Returns the commit result with the list of committed files, branch, tracking status, ahead/behind counts, total commits on the branch, and remaining uncommitted changes."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: message
         type: string
@@ -1626,6 +1647,7 @@ tools:
   - name: git_config
     description: "Get or set git configuration options. Use list: true to see all config. Use global: true for user-level settings, omit for repository-level. Returns the current value when getting."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: key
         type: string
@@ -1665,6 +1687,7 @@ tools:
   - name: git_conflict_resolve
     description: "Resolve a merge conflict for a specific file. Actions: - 'accept_ours': keep the current branch version entirely - 'accept_theirs': keep the incoming branch version entirely - 'custom': provide the fully merged content (you must resolve all conflicts yourself)  After resolution, the file is staged (git add). Use git_conflict_show first to inspect the 3-way diff, then call this tool with the appropriate action."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -1696,6 +1719,7 @@ tools:
   - name: git_conflict_show
     description: Show the 3-way merge content (base, ours, theirs) for a conflicted file. Returns each conflict hunk numbered, with the base (common ancestor), ours (current branch), and theirs (incoming branch) content clearly separated. Use the hunk numbers with git_conflict_resolve to resolve individual conflicts.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -1719,6 +1743,7 @@ tools:
   - name: git_conflicts
     description: List all files with unresolved merge conflicts. Shows each file's conflict type (both modified, deleted by us/theirs, added by both). Use git_conflict_show to see the 3-way diff for a specific file, and git_conflict_resolve to resolve conflicts.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: repo
         type: string
@@ -1738,6 +1763,7 @@ tools:
   - name: git_diff
     description: Show changes as a diff. Auto-fetches from origin when comparing against a remote ref (origin/*). Supports staged-only, stat-only, and file-scoped diffs.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: staged
         type: boolean
@@ -1773,6 +1799,7 @@ tools:
   - name: git_fetch
     description: Download objects and refs from a remote without merging. Most git tools auto-fetch when needed — use this only for explicit sync. Returns fetch result with branch context.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: remote
         type: string
@@ -1808,6 +1835,7 @@ tools:
   - name: git_init
     description: Initialize a new git repository. Runs 'git init' in the project root or a specified directory, then refreshes IntelliJ's VCS mapping so the new repo is immediately recognized. Returns the initial branch name and repository path.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -1827,6 +1855,7 @@ tools:
   - name: git_log
     description: "Show commit history. Supports filtering by author, date range, file path, and branch. Use max_count to limit results. Default: 20 commits."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: max_count
         type: integer
@@ -1874,6 +1903,7 @@ tools:
   - name: git_merge
     description: Merge a branch into the current branch. Auto-fetches from origin when merging a remote branch (origin/*). Returns merge result with branch context.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: branch
         type: string
@@ -1917,6 +1947,7 @@ tools:
   - name: git_pull
     description: "Fetch and integrate changes into the current branch. Supports rebase mode (rebase: true) and fast-forward-only (ff_only: true). Returns pull result with branch context."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: remote
         type: string
@@ -1952,6 +1983,7 @@ tools:
   - name: git_push
     description: Push commits to a remote repository. Auto-fetches from origin before pushing to detect divergence. Returns push result with remote URL and branch tracking status.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: remote
         type: string
@@ -1991,6 +2023,7 @@ tools:
   - name: git_rebase
     description: "Rebase current branch onto another. Auto-fetches from origin when rebasing onto a remote branch (origin/*). Returns rebase result with branch context.  Interactive rebase (without a terminal editor): pass interactive: true and an 'operations' list of {commit, action} objects, where 'commit' is a non-blank short SHA prefix and 'action' is one of: pick (default), drop, squash, fixup, reword, edit. Commits not listed in operations keep their default 'pick' action. 'branch' is required when interactive is true. The 'reword' action requires a 'message' field with the new commit message. Example: operations: [{commit: 'abc1234', action: 'squash'}, {commit: 'def5678', action: 'drop'}, {commit: 'ghi9012', action: 'reword', message: 'Better commit message'}]"
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: branch
         type: string
@@ -2046,6 +2079,7 @@ tools:
   - name: git_remote
     description: List, add, remove, or update remote repositories. Returns remote names and URLs.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: action
         type: string
@@ -2077,6 +2111,7 @@ tools:
   - name: git_reset
     description: "Reset HEAD to a specific commit. Modes: 'soft' keeps changes staged, 'mixed' (default) unstages changes, 'hard' discards all changes. Can also reset a specific file path (unstages it)."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: commit
         type: string
@@ -2108,6 +2143,7 @@ tools:
   - name: git_revert
     description: "Revert a commit by creating a new inverse commit. Does not delete history — safe for shared branches. Use no_commit: true to stage the revert without committing."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: commit
         type: string
@@ -2139,6 +2175,7 @@ tools:
   - name: git_show
     description: "Show details and diff for a specific commit. Returns commit message, author, date, and full diff. Use stat_only: true for a file-level summary without diff content. Use git_log for commit history."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: ref
         type: string
@@ -2170,6 +2207,7 @@ tools:
   - name: git_stage
     description: Stage one or more files for the next commit. Returns a confirmation of what was staged, along with counts of remaining staged, unstaged, and untracked files.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -2201,6 +2239,7 @@ tools:
   - name: git_stash
     description: "Push, pop, apply, list, or drop stashed changes. Stash saves uncommitted work temporarily without committing. Use include_untracked: true to also stash new files."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: action
         type: string
@@ -2236,6 +2275,7 @@ tools:
   - name: git_status
     description: "Show working tree status including branch tracking info and stash count. Use verbose: true for full output including untracked files. When the project has multiple git repositories, returns an aggregate summary for all repos unless a specific 'repo' path is provided."
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: verbose
         type: boolean
@@ -2259,6 +2299,7 @@ tools:
   - name: git_tag
     description: List, create, or delete tags. Supports annotated tags with messages, filtering by glob pattern, and sorting (e.g. '-creatordate' for newest first).
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: action
         type: string
@@ -2306,6 +2347,7 @@ tools:
   - name: git_unstage
     description: Unstage files that were previously staged. Returns result with branch summary including staged/unstaged file counts.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -2333,6 +2375,7 @@ tools:
   - name: git_untrack
     description: Remove files from git's index without deleting them from disk — equivalent to 'git rm --cached'. Use this to stop tracking files that are already committed. After untracking, the file will appear as untracked in git status. You usually want to also add the path to .gitignore afterward to prevent it from being re-staged. This is NOT the same as git_unstage (which only unstages staged-but-uncommitted changes) — git_untrack removes the file from the index so it is no longer tracked going forward. The file still exists in prior commits and history.
     enabled: false
+    disabled_reason: "Agent has git via bash"
     parameters:
       - name: path
         type: string
@@ -2390,7 +2433,8 @@ tools:
 
   - name: http_request
     description: Make an HTTP request (GET/POST/PUT/PATCH/DELETE) to a URL. Returns status code, headers, and response body. Supports custom headers, JSON/form-encoded bodies, cookies, authentication, and redirect control. Each request is shown in the IDE's Run panel for visibility. This tool is for API calls and form submissions — for reading web pages, use web_fetch instead.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has curl via bash"
     parameters:
       - name: url
         type: string
@@ -2515,7 +2559,8 @@ tools:
 
   - name: interact_with_modal
     description: Query or respond to a modal dialog that is blocking IDE operations. With no arguments, returns the dialog title, message text, available buttons, and current text-field contents. With a 'button' argument, clicks the named button to dismiss the dialog so the blocked tool call can continue. With a 'text_input' argument, sets the text in the first editable text field of the dialog (e.g. a commit message editor) — combine with 'button' to set the text and confirm in one call.
-    enabled: true
+    enabled: false
+    disabled_reason: "IDE modal dialog interaction, no agent value"
     parameters:
       - name: button
         type: string
@@ -2538,7 +2583,8 @@ tools:
 
   - name: list_database_connections
     description: Retrieves all configured database connections (data sources) in the project. For each connection returns its unique ID, name, DBMS, and driver name. Use the returned ID with other database tools. Requires the Database Tools and SQL plugin and the JetBrains AI Assistant plugin.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: title
         type: string
@@ -2553,7 +2599,8 @@ tools:
 
   - name: list_database_schemas
     description: Retrieves a list of database schemas in the specified connection. For each schema returns its name and the database name (empty if not applicable). Set selectedOnly to true to list only schemas visible in the database tree.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -2576,7 +2623,8 @@ tools:
 
   - name: list_directory_tree
     description: Returns a tree-formatted view of a directory's contents (like the 'tree' utility). Excluded directories (e.g. node_modules, build output) are skipped. Prefer this over shell 'ls' or 'find' for directory exploration.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has ls/find via bash"
     parameters:
       - name: path
         type: string
@@ -2614,7 +2662,8 @@ tools:
 
   - name: list_project_files
     description: List files in a project directory. All parameters are optional — call with no arguments to list all project files. This is the recommended first step when exploring an unfamiliar project, as it reveals the actual languages and structure before filtering. Use 'pattern' only once you already know the file types present.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has find/ls via bash"
     parameters:
       - name: directory
         type: string
@@ -2657,7 +2706,8 @@ tools:
 
   - name: list_recent_sql_queries
     description: Retrieves recent and currently running queries for the given connection. Returns session ID, elapsed time (ms), state (running/finished/cancelled), completion status, and query text. Use cancel_sql_query with the session ID to cancel a running query. Requires a paid JetBrains AI subscription.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -2676,7 +2726,8 @@ tools:
 
   - name: list_run_configuration_types
     description: List all run configuration types registered in the IDE, including types from installed plugins (e.g. Node.js, Python, Flask, Gradle, JUnit, Micronaut, etc.). Returns each type's ID, display name, and available factory names. Use this before create_run_configuration to discover valid type IDs and factory names. Then use get_run_configuration_template to see the options available for a specific type.
-    enabled: true
+    enabled: false
+    disabled_reason: "User creates in IntelliJ"
     parameters:
       - name: title
         type: string
@@ -2706,7 +2757,8 @@ tools:
 
   - name: list_run_tabs
     description: List active Run panel and Build panel tabs. Use the returned tab names with read_run_output or read_build_output.
-    enabled: true
+    enabled: false
+    disabled_reason: "IDE Run panel UI state, no agent value"
     parameters:
       - name: title
         type: string
@@ -2721,7 +2773,8 @@ tools:
 
   - name: list_schema_object_kinds
     description: Retrieves supported schema object kinds for the given connection (e.g. TABLE, VIEW, PROCEDURE). Returns kind codes and human-readable names. Use the code with list_schema_objects to filter by type.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -2740,7 +2793,8 @@ tools:
 
   - name: list_schema_objects
     description: Retrieves database objects (tables, views, procedures, etc.) within a schema. Returns object names and their kinds. Use list_schema_object_kinds to discover valid kind codes. Pass null for kind to retrieve all objects.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -2771,7 +2825,8 @@ tools:
 
   - name: list_scratch_files
     description: List existing scratch files in the IDE scratch directory
-    enabled: true
+    enabled: false
+    disabled_reason: "Not useful for agent"
     parameters:
       - name: title
         type: string
@@ -2820,7 +2875,8 @@ tools:
 
   - name: list_themes
     description: List all available IDE themes with their dark/light type
-    enabled: true
+    enabled: false
+    disabled_reason: "IDE appearance, no agent value"
     parameters:
       - name: title
         type: string
@@ -2835,7 +2891,8 @@ tools:
 
   - name: mark_directory
     description: Mark a directory as source root, test root, resources, excluded, etc.
-    enabled: true
+    enabled: false
+    disabled_reason: "User manages in IDE"
     parameters:
       - name: path
         type: string
@@ -2927,7 +2984,8 @@ tools:
 
   - name: popup_respond
     description: Resolve a pending IDE popup chooser opened by apply_action or apply_quickfix. When one of those tools opens a popup (e.g. an ambiguous-import chooser) the tool returns a popup_id and the list of choices instead of failing. Use this tool to either select a choice (action='select' with value_id or index) or dismiss the popup (action='cancel'). Selecting a substep choice is not yet supported.
-    enabled: true
+    enabled: false
+    disabled_reason: "Only needed for apply_action/apply_quickfix"
     parameters:
       - name: popup_id
         type: string
@@ -2958,7 +3016,8 @@ tools:
 
   - name: preview_table_data
     description: Returns preview data for a table, view, or other table-like object as CSV. Use list_schema_objects to discover table names.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: connectionId
         type: string
@@ -3016,7 +3075,8 @@ tools:
 
   - name: query_conversation_history
     description: "Query conversation history with SQL-backed filters. Returns structured summaries of past conversations — what the user asked, what the agent replied, which tools were called, which files were touched — with stable UUID identifiers.  Default (no params): 5 most recent conversations, user message + agent reply only.  Retrieval (pick at most one; omit for last 5): - turn_id: fetch a specific conversation exchange by UUID - session_id: fetch all exchanges in a session - last_n + offset: most recent N exchanges (across all sessions)  Content filters (each is a case-insensitive substring match): - user_message: matches user prompt text AND human-typed nudges in that exchange - assistant_text: matches agent reply text - tool_name: exchanges where a tool matching this name was called (e.g. \"read_file\") - file_path: exchanges where a file matching this path was touched by a tool - branch: exchanges started on this git branch (prefix match) - agent_name: exchanges from sessions where agent name contains this (e.g. \"copilot\") - since / until: time range (flexible formats: \"5m\", \"2h\", \"2026-05-10\", ISO 8601)  Output control (all off by default): - include_thinking: include model reasoning blocks - include_tool_calls: include tool name, arguments, and output size - max_chars: total character budget (default 8000)  Navigation: each result includes prev_turn_id (UUID of the next-older exchange). To drill into an exchange: query_conversation_history(turn_id=\"uuid\", include_tool_calls=true) To page backward: query_conversation_history(last_n=5, offset=5) or use the prev_turn_id."
-    enabled: true
+    enabled: false
+    disabled_reason: "Redundant with Pi session history"
     parameters:
       - name: turn_id
         type: string
@@ -3091,7 +3151,8 @@ tools:
 
   - name: read_build_output
     description: Read output from a tab in the Build tool window (Gradle/Maven/compiler output)
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash for build/test output"
     parameters:
       - name: tab_name
         type: string
@@ -3118,7 +3179,8 @@ tools:
 
   - name: read_file
     description: Read a file via IntelliJ's editor buffer -- always returns the current in-memory content
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has Read tool"
     parameters:
       - name: path
         type: string
@@ -3145,7 +3207,8 @@ tools:
 
   - name: read_ide_log
     description: "Read recent IntelliJ IDE log entries with compact output.  FILTER is always a case-insensitive regex - use | for OR:   filter=\"ToolCallTracker|git_diff\"  SINCE / UNTIL narrow to a time window. All formats accepted:   Relative: \"5m\", \"30s\", \"2h\"   Time today: \"16:57:30\" or \"16:57\"   Date: \"2026-03-22\"   Date-time: \"2026-03-22 16:57:30\"   ISO 8601: \"2026-03-22T16:57:30Z\"  Output format: HH:mm:ss.SSS  LEVEL  ShortClass: message (date and thread-id stripped; logger shortened to simple class name) "
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can read logs via bash"
     parameters:
       - name: filter
         type: string
@@ -3180,7 +3243,8 @@ tools:
 
   - name: read_run_output
     description: Read output from a recent Run panel tab by name
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash for build/test output"
     parameters:
       - name: tab_name
         type: string
@@ -3207,7 +3271,8 @@ tools:
 
   - name: read_terminal_output
     description: Read recent output from an integrated terminal tab. Returns the last N lines from the terminal buffer. Use list_terminals to see available tab names.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
     parameters:
       - name: tab_name
         type: string
@@ -3311,7 +3376,8 @@ tools:
 
   - name: reload_project_model
     description: "Re-sync the project model for every registered external build system (Gradle, Maven, SBT, BSP/Bazel, and any other system the IDE supports). Equivalent to clicking \"Reload All Gradle Projects\" or \"Reimport Maven Projects\" in the IDE toolbar, but framework-agnostic — triggers a full project import for all registered systems in one call.  Use after: - Rebasing or merging branches that modify build files - Editing build files (build.gradle.kts, pom.xml, etc.) externally - Seeing \"Unresolved reference\" errors that a build-system sync would fix  Runs in the background; indexing starts after import completes. Returns the list of build systems that were reloaded."
-    enabled: true
+    enabled: false
+    disabled_reason: "User clicks Reload in IDE"
     parameters:
       - name: title
         type: string
@@ -3326,7 +3392,8 @@ tools:
 
   - name: rename_file
     description: Rename a file in place without moving it. Does NOT update import statements or references — use refactor(operation='rename') for reference-aware renames.
-    enabled: true
+    enabled: false
+    disabled_reason: "Plain rename without reference updates; agent has bash mv"
     parameters:
       - name: path
         type: string
@@ -3380,7 +3447,8 @@ tools:
 
   - name: run_command
     description: "Run a shell command with paginated output. Prefer this over the built-in bash tool. Returns stdout/stderr with exit code. Use offset parameter to paginate large output. Default timeout: 60s. For interactive commands needing stdin, use run_in_terminal instead."
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
     parameters:
       - name: command
         type: string
@@ -3434,7 +3502,8 @@ tools:
 
   - name: run_in_terminal
     description: "Run a command in IntelliJ's integrated terminal. Returns terminal output. Use for interactive commands that need stdin (prompts, REPL). For non-interactive commands with captured output, prefer run_command.  When the terminal is waiting for input: - For non-sensitive input (confirmations, choices, non-secret text): send it directly via write_terminal_input. - For sensitive input (passwords, tokens, secrets): NEVER ask for or handle the value yourself. Use prompt_user to notify the user, e.g. \"The terminal is waiting for your password. Please type it directly in the terminal.\" with options like \"Done\" / \"No, abort\". The user types the secret themselves."
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
     parameters:
       - name: command
         type: string
@@ -3465,7 +3534,8 @@ tools:
 
   - name: run_scratch_file
     description: Run a scratch file using an appropriate run configuration
-    enabled: true
+    enabled: false
+    disabled_reason: "User runs in IDE"
     parameters:
       - name: name
         type: string
@@ -3601,7 +3671,8 @@ tools:
 
   - name: set_theme
     description: Change the IDE theme by name (e.g., 'Darcula', 'Light')
-    enabled: true
+    enabled: false
+    disabled_reason: "IDE appearance, no agent value"
     parameters:
       - name: theme
         type: string
@@ -3620,7 +3691,8 @@ tools:
 
   - name: show_diff
     description: Open a visual diff viewer in the IDE comparing a file to proposed content or another file. This is a UI action — it opens a panel for the user, not a text response. Use git_diff for programmatic diff output.
-    enabled: true
+    enabled: false
+    disabled_reason: "UI action, not useful for agent"
     parameters:
       - name: file
         type: string
@@ -3647,7 +3719,8 @@ tools:
 
   - name: suppress_inspection
     description: Insert a suppress annotation or comment for a specific inspection at a given line
-    enabled: true
+    enabled: false
+    disabled_reason: "User applies in IDE"
     parameters:
       - name: path
         type: string
@@ -3674,7 +3747,8 @@ tools:
 
   - name: test_database_connection
     description: "Tests a database connection and returns diagnostic info: whether the connection is problematic (yes/no/unknown), DBMS type and version, JDBC driver info, and a summary of the connection attempt. Use list_database_connections to get the ID."
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent can use bash DB CLIs"
     parameters:
       - name: id
         type: string
@@ -3716,7 +3790,8 @@ tools:
 
   - name: write_file
     description: Write full file content, creating the file if it does not exist. Use this for both new files and full rewrites of existing files. Goes through IntelliJ's editor buffer so changes are immediately visible in the IDE. Auto-format and import optimization is deferred until turn end (controlled by auto_format_and_optimize_imports param). Use show_diff first to preview changes to the user before applying.
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has Write tool"
     parameters:
       - name: path
         type: string
@@ -3743,7 +3818,8 @@ tools:
 
   - name: write_terminal_input
     description: Send raw text or keystrokes to a running terminal (e.g. answer prompts, send Ctrl-C)
-    enabled: true
+    enabled: false
+    disabled_reason: "Agent has bash via ctx_execute"
     parameters:
       - name: input
         type: string
@@ -3764,3 +3840,83 @@ tools:
       idempotentHint: False
       openWorldHint: True
 
+
+
+
+# Summary: 76 tools disabled, 59 tools kept
+#
+# KEPT TOOLS — the core value of IDE integration:
+#
+# CODE NAVIGATION (13 tools):
+#   find_file                     
+#   find_implementations          
+#   find_references               
+#   find_super_methods            
+#   get_call_hierarchy            
+#   get_class_outline             
+#   get_documentation             
+#   get_file_outline              
+#   get_symbol_info               
+#   get_type_hierarchy            
+#   go_to_declaration             
+#   search_symbols                
+#   search_text                   
+#
+# SEMANTIC EDITING (8 tools):
+#   edit_text                     
+#   format_code                   
+#   insert_after_symbol           
+#   insert_before_symbol          
+#   move_file                     
+#   optimize_imports              
+#   refactor                      
+#   replace_symbol_body           
+#
+# BUILD VALIDATION (2 tools):
+#   build_project                 
+#   get_compilation_errors        
+#
+# DIAGNOSTICS (2 tools):
+#   get_highlights                
+#   get_problems                  
+#
+# FILE OPERATIONS (4 tools):
+#   open_in_editor                
+#   redo                          
+#   reload_from_disk              
+#   undo                          
+#
+# DEBUGGING (12 tools):
+#   breakpoint_list               
+#   breakpoint_manage             
+#   debug_evaluate                
+#   debug_inspect_frame           
+#   debug_read_console            
+#   debug_run_to_line             
+#   debug_session_list            
+#   debug_session_start           
+#   debug_session_stop            
+#   debug_snapshot                
+#   debug_step                    
+#   debug_variable_detail         
+#
+# OTHER (18 tools):
+#   attach_external_dir           
+#   detach_external_dir           
+#   download_sources              
+#   get_active_file               
+#   get_coverage                  
+#   get_file_history              
+#   get_indexing_status           
+#   get_open_editors              
+#   get_project_dependencies      
+#   get_project_info              
+#   get_project_modules           
+#   list_external_dirs            
+#   list_run_configurations       
+#   list_terminals                
+#   list_tests                    
+#   prompt_user                   
+#   run_configuration             
+#   run_tests                     
+#

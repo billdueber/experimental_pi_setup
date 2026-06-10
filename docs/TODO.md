@@ -2,12 +2,6 @@
 
 ## Implementation Tasks
 
-- [ ] **Implement ACP Elicitation Extension** (`acp_question_plan.md`)
-  - Form mode: JSON Schema-based user input
-  - URL mode: OAuth/out-of-band flows
-  - Security requirements per ACP spec
-  - TUI form rendering
-
 - [ ] **Implement AgentBridge Port Scan** (`agentbridge_port_scan_plan.md`)
   - Lazy scan on first AgentBridge tool call
   - Auto-open project in IntelliJ if running
@@ -17,7 +11,7 @@
 
 ## Research / Design Tasks
 
-- [ ] **Determine AgentBridge tool visibility**
+- [X] **Determine AgentBridge tool visibility**
   - Which tools should be exposed to agent?
   - Which should be hidden in favor of other options (ctx_*, bash)?
   - Consider: some AgentBridge tools duplicate existing functionality

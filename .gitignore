@@ -1,2 +1,4 @@
 # setup/pi working files
 tmp/
+.idea
+*.iml

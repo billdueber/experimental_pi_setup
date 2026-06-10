@@ -1,0 +1,110 @@
+# AgentBridge Tools — Disable Candidates
+# Goal: slim down exposed MCP tools, minimize token usage and LLM calls
+# Principle: if the agent can do it via bash/ctx_execute, or the user
+#            should do it manually in IntelliJ, disable it.
+# Agent can always ask the user to do something in the actual IDE.
+
+# Categories:
+#   git          — agent has git via bash
+#   database     — agent can use bash DB CLIs
+#   terminal     — agent has bash
+#   build_output — agent has bash for build/test output
+#   file_ops     — agent has Read/Write/Edit tools
+#   ide_ui       — no agent value, noise, or redundant with Pi tools
+#   java_niche   — niche, agent can ask user to do in IDE
+#   run_config_create — user creates these in IntelliJ
+#   ide_log      — agent can read logs via bash
+
+disabled_tools:
+
+  # --- Git (26 tools) — agent has git via bash ---
+  - name: git_blame
+  - name: git_branch
+  - name: git_cherry_pick
+  - name: git_commit
+  - name: git_config
+  - name: git_conflict_resolve
+  - name: git_conflict_show
+  - name: git_conflicts
+  - name: git_diff
+  - name: git_fetch
+  - name: git_init
+  - name: git_log
+  - name: git_merge
+  - name: git_pull
+  - name: git_push
+  - name: git_rebase
+  - name: git_remote
+  - name: git_reset
+  - name: git_revert
+  - name: git_show
+  - name: git_stage
+  - name: git_stash
+  - name: git_status
+  - name: git_tag
+  - name: git_unstage
+  - name: git_untrack
+
+  # --- Database (9 tools) — agent can use bash DB CLIs ---
+  - name: execute_sql_query
+  - name: cancel_sql_query
+  - name: list_database_connections
+  - name: list_database_schemas
+  - name: list_schema_object_kinds
+  - name: list_schema_objects
+  - name: preview_table_data
+  - name: test_database_connection
+  - name: get_database_object_description
+
+  # --- Terminal (4 tools) — agent has bash ---
+  - name: run_in_terminal
+  - name: run_command
+  - name: read_terminal_output
+  - name: write_terminal_input
+
+  # --- Build output (3 tools) — agent has bash for build/test output ---
+  - name: read_build_output
+  - name: read_run_output
+  - name: get_indexing_status
+
+  # --- File ops (5 tools) — agent has Read/Write/Edit ---
+  # AgentBridge reads from IntelliJ buffer (unsaved edits), but for most
+  # agent work the filesystem version is sufficient. If you need to see
+  # unsaved IDE state, re-enable read_file.
+  - name: read_file
+  - name: write_file
+  - name: rename_file
+  - name: move_file
+  - name: delete_file
+
+  # --- IDE UI / noise (12 tools) — no agent value or redundant ---
+  - name: list_themes            # IDE appearance, no agent value
+  - name: set_theme              # IDE appearance, no agent value
+  - name: get_notifications      # IDE notification center, no agent value
+  - name: popup_respond          # IDE modal dialog interaction
+  - name: interact_with_modal    # IDE modal dialog interaction
+  - name: query_conversation_history  # redundant with Pi session history
+  - name: http_request           # agent has curl via bash
+  - name: add_to_dictionary      # spell-check, no agent value
+  - name: list_run_tabs          # IDE Run panel UI state
+  - name: list_directory_tree    # agent has ls/find
+  - name: list_project_files     # agent has find/ls
+  - name: prompt_user            # agent has ask_user_question
+
+  # --- Java niche (1 tool) — agent can ask user to do in IDE ---
+  - name: convert_java_to_kotlin
+
+  # --- Run config creation (5 tools) — user creates in IntelliJ ---
+  - name: create_run_configuration
+  - name: delete_run_configuration
+  - name: edit_run_configuration
+  - name: get_run_configuration_template
+  - name: list_run_configuration_types
+
+  # --- IDE log (1 tool) — agent can read logs via bash ---
+  - name: read_ide_log
+
+# Summary: 66 tools disabled, 69 tools kept
+# Kept tools provide unique IDE integration value that bash/ctx_execute
+# cannot replicate: code navigation via IntelliJ index, refactoring,
+# debugging, inspections, run config execution, project structure, etc.

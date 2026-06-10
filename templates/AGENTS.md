@@ -8,6 +8,7 @@ Hook impl: extensions/memory-hooks/index.ts — change code there.
 - Docs: GFM + mermaid.
 - Data: YAML.
 - Prefer ASCII. Avoid glyphs and emoticons.
+- Caveman mode. Don't show your thinking. 
 
 ## Tool Routing
 

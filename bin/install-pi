@@ -397,6 +397,58 @@ else
   fi
 fi
 
+## ============================================================================
+## ACP Configuration
+## Intellij Docs at https://www.jetbrains.com/help/ai-assistant/acp.html
+## ============================================================================
+#
+#ACP_NPM_PACKAGES=(
+#  @agents-js/acp-host
+#  @agents-js/agui-types
+#  @agents-js/cli
+#)
+#log "Installing ACP npm packages..."
+#if [[ "$DRY_RUN" == "true" ]]; then
+#  log "[dry-run] Would install ACP npm packages: ${ACP_NPM_PACKAGES[*]}"
+#else
+#  for pkg in "${ACP_NPM_PACKAGES[@]}"; do
+#    if npm list -g --depth=0 "$pkg" &>/dev/null; then
+#      ok "ACP package: $pkg (already installed)"
+#    else
+#      log "Installing ACP package: $pkg..."
+#      if npm install -g "$pkg" 2>/dev/null; then
+#        ok "Installed $pkg"
+#      else
+#        warn "Failed to install $pkg. ACP functionality may be limited."
+#      fi
+#    fi
+#  done
+#fi
+#
+#INTELLIJ_ACP_FILE="$HOME/.jetbrains/acp.json"
+#INTELLIJ_ACP_TEMPLATE="$TEMPLATE_DIR/acp_intellij.json"
+#
+#log "Configuring ACP servers in $INTELLIJ_ACP_FILE"
+#if [[ "$DRY_RUN" == "true" ]]; then
+#  log "[dry-run] Would configure ACP servers in $INTELLIJ_ACP_FILE"
+#else
+#  mkdir -p "$(dirname "$INTELLIJ_ACP_FILE")"
+#  if [[ -f "$INTELLIJ_ACP_FILE" ]]; then
+#    # Merge new servers while preserving existing config
+#    if jq -e '.' "$INTELLIJ_ACP_TEMPLATE" >/dev/null 2>&1; then
+#      jq -s '.[0] * .[1]' "$INTELLIJ_ACP_FILE" "$INTELLIJ_ACP_TEMPLATE" > "$INTELLIJ_ACP_FILE.tmp" \
+#        && mv "$INTELLIJ_ACP_FILE.tmp" "$INTELLIJ_ACP_FILE"
+#      ok "Merged ACP servers into $INTELLIJ_ACP_FILE"
+#    else
+#      warn "Template acp_intellij.json is invalid JSON, skipping merge"
+#    fi
+#  else
+#    cp "$TEMPLATE_DIR/acp_intellij.json" "$ACP_INTELLIJ_CONFIG_FILE"
+#    ok "ACP servers configured in $ACP_INTELLIJ_CONFIG_FILE"
+#  fi
+#fi
+#
+
 # ============================================================================
 # Secrets Management
 # ============================================================================

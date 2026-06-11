@@ -6,6 +6,9 @@
   "pi": {
     "extensions": ["./index.ts"]
   },
+  "dependencies": {
+    "yaml": "^2.7.0"
+  },
   "keywords": [
     "pi",
     "pi-extension",

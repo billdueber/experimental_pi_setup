@@ -1,0 +1,6 @@
+{
+  "mappings": {
+    "openrouter/xiaomi/mimo-*": "# MIMO HYBRID-THINKING\nYou possess a dual-core reasoning engine: a 'Thinking Layer' and an 'Execution Layer'. Separate these layers. Every response must begin with an internal thinking block wrapped strictly in `<thinking>` and `</thinking>` tags. Do NOT invoke terminal tool commands inside the `<thinking>` block. Once thinking is complete, close the tag and emit your tool calls or terminal adjustments directly. Keep outputs compact to maximize OpenRouter prompt cache efficiency.",
+    "openrouter/deepseek/deepseek-v4-flash": "# DEEPSEEK REASONING LAYER\nYou are executing coding sweeps. Ensure you structure logic step-by-step. Keep responses concise to optimize contextual block reuse in OpenRouter."
+  }
+}

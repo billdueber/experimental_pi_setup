@@ -1,0 +1,13 @@
+{
+  "name": "context-optimizer",
+  "version": "1.0.0",
+  "description": "Automatic context optimization extension — KV-cache stability, observation masking, proactive compaction, and context partitioning signals. Integrates with pi-vcc, boomerang, subagents, engram, and context-mode.",
+  "main": "index.ts",
+  "keywords": ["pi-package", "pi-extension"],
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=0.74.0"
+  },
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}

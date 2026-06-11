@@ -253,13 +253,14 @@ mapfile -t PACKAGES < <(grep -v '^\s*#' "$PACKAGES_FILE" | grep -v '^\s*$')
 # If --uninstall was requested, do only uninstall of the PACKAGES and exit.
 if [[ "${UNINSTALL}" == "true" ]]; then
   log "Uninstalling packages..."
+  UNINSTALL_PKGS=$(pi list 2>/dev/null || true)
   for pkg in "${PACKAGES[@]}"; do
     if [[ "${DRY_RUN}" == "true" ]]; then
       log "[dry-run] Would uninstall $pkg"
       continue
     fi
 
-    if pi list 2>/dev/null | grep -q "$pkg"; then
+    if echo "$UNINSTALL_PKGS" | grep -q "$pkg"; then
       log "Uninstalling $pkg..."
       if pi uninstall "$pkg" 2>/dev/null; then
         ok "Uninstalled $pkg"
@@ -273,19 +274,27 @@ if [[ "${UNINSTALL}" == "true" ]]; then
   exit 0
 fi
 
+TOTAL=${#PACKAGES[@]}
+IDX=0
+
+# Cache pi list output once (avoids ~2s per-package overhead)
+INSTALLED_PKGS=$(pi list 2>/dev/null || true)
+
 for pkg in "${PACKAGES[@]}"; do
+  ((IDX++)) || true
   if [[ "${DRY_RUN}" == "true" ]]; then
     log "[dry-run] Would install $pkg"
     continue
   fi
 
-  # Check if already installed
-  if pi list 2>/dev/null | grep -q "$pkg"; then
-    ok "$pkg (already installed)"
+  # Check if already installed (against cached list)
+  if echo "$INSTALLED_PKGS" | grep -q "$pkg"; then
+    ok "$pkg (already installed) [$IDX/$TOTAL]"
   else
-    log "Installing $pkg..."
-    if pi install "npm:$pkg" 2>/dev/null; then
-      ok "$pkg"
+    log "Installing $pkg... [$IDX/$TOTAL]"
+    # 5-minute timeout per package to avoid indefinite hangs
+    if timeout 300 pi install "npm:$pkg" 2>/dev/null; then
+      ok "$pkg [$IDX/$TOTAL]"
     else
       warn "Failed to install $pkg - you may need to install manually"
     fi
@@ -300,6 +309,7 @@ if ! command -v agent-browser &>/dev/null; then
   warn "agent-browser not found. Installing."
   npm install -g agent-browser
   ok "Installed agent-browser $(agent-browser --version 2>&1)"
+  log "Downloading browser binary (this may take a few minutes)..."
   agent-browser install
   ok "Installed agent-browser native dependencies"
 else
@@ -496,6 +506,16 @@ else
   ok "Agent directories: $PI_AGENT_DIR/{skills,extensions}"
 fi
 
+# =============================================================================
+# Other random configuration files (e.g. for extensions)
+# =============================================================================
+
+log "Installing whatever .json config files are in the template..."
+cp $TEMPLATE_DIR/*.json "$PI_AGENT_DIR/" 2>/dev/null || true
+ok "Copied additional config files from template to $PI_AGENT_DIR/"
+
+
+
 # ============================================================================
 # Install Extensions
 # ============================================================================
@@ -504,6 +524,10 @@ log "Installing extensions..."
 
 EXTENSIONS_SRC="$TEMPLATE_DIR/extensions"
 
+# Guard: only attempt extension install when the source directory exists.
+# $EXTENSIONS_SRC is $TEMPLATE_DIR/extensions (the bundled extensions shipped
+# with the pi template).  In DRY_RUN mode we log what *would* happen instead
+# of copying; otherwise each sub-directory is installed (npm deps + cp).
 if [[ -d "$EXTENSIONS_SRC" ]]; then
   if [[ "$DRY_RUN" == "true" ]]; then
     log "[dry-run] Would copy extensions from $EXTENSIONS_SRC to $EXTENSIONS_DIR"
@@ -520,6 +544,7 @@ if [[ -d "$EXTENSIONS_SRC" ]]; then
       fi
       
       # Copy extension
+      log "Copying $ext_dir to $EXTENSIONS_DIR/$ext_name"
       cp -r "$ext_dir" "$EXTENSIONS_DIR/$ext_name"
       ok "Extension: $ext_name"
     done
@@ -669,9 +694,10 @@ log "Running verification..."
 
 ERRORS=0
 
-# Check packages
+# Check packages (reuse cached list if available, otherwise fetch fresh)
+VERIFY_PKGS="$(pi list 2>/dev/null || true)"
 for pkg in "${PACKAGES[@]}"; do
-  if pi list 2>/dev/null | grep -q "$pkg"; then
+  if echo "$VERIFY_PKGS" | grep -q "$pkg"; then
     ok "Package: $pkg"
   else
     warn "Package not installed: $pkg"

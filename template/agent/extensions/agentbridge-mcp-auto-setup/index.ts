@@ -331,8 +331,80 @@ export default function agentbridgeMcpAutoSetup(pi: ExtensionAPI) {
     description:
       "Scan ports 8642-8662 for AgentBridge MCP servers and update .pi/mcp.json",
     handler: async (_args, ctx) => {
+      if (!ctx.hasUI) {
+        // Non-interactive (print/json mode): auto-connect all
+        ctx.ui.notify("Scanning for AgentBridge servers...", "info");
+        const result = await scanAndConfigure();
+        ctx.ui.notify(result, "info");
+        return;
+      }
+
+      // Phase 1: Scan
       ctx.ui.notify("Scanning for AgentBridge servers...", "info");
-      const result = await scanAndConfigure();
+      const { servers, error } = await scanForServers();
+      if (error) {
+        ctx.ui.notify(error, "error");
+        return;
+      }
+
+      // Phase 2: Present numbered list and ask which to connect
+      const numberedList = servers
+        .map((s, i) => `  ${i + 1}. ${s.projectName} (port ${s.port})`)
+        .join("\n");
+
+      const answer = await ctx.ui.input(
+        `Discovered ${servers.length} AgentBridge server(s):\n${numberedList}\n\nWhich to connect? (numbers, comma-separated, or "all")`,
+        !servers.some((s) => s.projectName === "all") ? "all" : ""
+      );
+
+      if (!answer || answer.trim() === "") {
+        ctx.ui.notify("[agentbridge-scan] Cancelled — no servers selected.", "info");
+        return;
+      }
+
+      const trimmed = answer.trim().toLowerCase();
+
+      let selectedNames: string[];
+      if (trimmed === "all") {
+        selectedNames = servers.map((s) => s.projectName);
+      } else {
+        // Parse comma/space-separated numbers or names
+        const parts = trimmed.split(/[,\s]+/).filter(Boolean);
+        selectedNames = [];
+        for (const part of parts) {
+          const num = parseInt(part, 10);
+          if (
+            !isNaN(num) &&
+            num >= 1 &&
+            num <= servers.length
+          ) {
+            selectedNames.push(servers[num - 1].projectName);
+          } else {
+            // Treat as a project name match (case-insensitive)
+            const match = servers.find(
+              (s) => s.projectName.toLowerCase() === part
+            );
+            if (match) selectedNames.push(match.projectName);
+          }
+        }
+        // Deduplicate while preserving order
+        selectedNames = [...new Set(selectedNames)];
+      }
+
+      if (selectedNames.length === 0) {
+        ctx.ui.notify(
+          "[agentbridge-scan] No valid selections. Use numbers (1, 2) or project names.",
+          "error"
+        );
+        return;
+      }
+
+      // Phase 3: Configure selected servers
+      ctx.ui.notify(
+        `Connecting ${selectedNames.length} server(s)...`,
+        "info"
+      );
+      const result = await configureServers(servers, selectedNames);
       ctx.ui.notify(result, "info");
     },
   });

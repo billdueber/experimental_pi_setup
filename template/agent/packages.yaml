@@ -38,6 +38,13 @@
   explanation: Registers /exit, /clear, /e commands; alt+s, alt+c shortcuts; ui.custom overlays; setEditorText; setFooter for model/effort colors. Predominantly TUI chrome and command plumbing.
   enabled: true
 
+- name: "@juicesharp/rpiv-args"
+  description: Allow the use of shell-like argument expansion in skills. rpiv-args adds $1, $ARGUMENTS, $@, ${@:N}, and ${@:N:L} placeholders to Pi Agent skills - write /skill:deploy api production and your skill body sees $1 = api, $2 = production. Skills without placeholders are untouched, so installing rpiv-args is safe for any existing skill collection.
+  url: https://www.npmjs.com/package/@juicesharp/rpiv-args
+  tui-only: false
+  explanation: Registers a tool that can be used in both ACP and TUI. The tool's functionality is not dependent on TUI features, so it works in both environments.
+  enabled: true
+
 - name: "@pi-vault/pi-usage"
   description: Pi extension that displays aggregated usage statistics across all sessions
   url: https://www.npmjs.com/package/@pi-vault/pi-usage

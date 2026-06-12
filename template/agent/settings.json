@@ -15,6 +15,7 @@
     "pi-subagents",
     "pi-model-sysprompt-appendix",
     "${IS_ACP}@mrclrchtr/supi-extras",
+    "@juicesharp/rpiv-args",
     "${IS_ACP}@pi-vault/pi-usage",
     "@mrclrchtr/supi-context",
     "${IS_ACP}@juicesharp/rpiv-ask-user-question",
@@ -47,6 +48,108 @@
       "spec": "openrouter/deepseek/deepseek-v4-flash",
       "apply": "openrouter/xiaomi/mimo-v2.5",
       "verify": "openrouter/google/gemini-2.5-flash-lite"
+    },
+    "subagent_models": {
+      "scout": {
+        "openrouter": "openrouter/poolside/laguna-xs.2:free",
+        "openrouter_fallback": "openrouter/mistralai/mistral-small-3.2-24b-instruct",
+        "copilot": "copilot/gpt-5.4-nano",
+        "description": "Free model with degrade-detect fallback to ultra-cheap"
+      },
+      "worker": {
+        "openrouter": "openrouter/deepseek/deepseek-v4-flash",
+        "copilot": "copilot/gpt-5.4",
+        "description": "Baseline — most subagent work"
+      },
+      "reviewer": {
+        "openrouter": "openrouter/xiaomi/mimo-v2.5",
+        "copilot": "copilot/claude-sonnet-4.6",
+        "description": "Better reasoning for quality judgment"
+      },
+      "oracle": {
+        "openrouter": "openrouter/xiaomi/mimo-v2.5-pro",
+        "copilot": "copilot/claude-opus-4.8",
+        "copilot_ultra": "copilot/claude-fable-5",
+        "description": "Top-tier reasoning — use copilot sparingly for critical tasks"
+      },
+      "researcher": {
+        "openrouter": "openrouter/deepseek/deepseek-v4-flash",
+        "copilot": "copilot/gpt-5.4-nano",
+        "description": "Fast, cheap, sufficient for bounded research"
+      }
+    },
+    "free_model_fallback": {
+      "degrade_signals": [
+        "truncated output",
+        "mid-response cutoff",
+        "rate limit error",
+        "empty response"
+      ],
+      "chain": [
+        "openrouter/poolside/laguna-xs.2:free",
+        "openrouter/poolside/laguna-m.1:free",
+        "openrouter/nex-agi/nex-n2-pro:free",
+        "openrouter/mistralai/mistral-small-3.2-24b-instruct",
+        "openrouter/deepseek/deepseek-v4-flash"
+      ]
+    },
+    "model_hierarchy": {
+      "openrouter": {
+        "free": [
+          "poolside/laguna-xs.2:free",
+          "poolside/laguna-m.1:free",
+          "nex-agi/nex-n2-pro:free"
+        ],
+        "ultra-cheap": [
+          "mistralai/mistral-small-3.2-24b-instruct",
+          "xiaomi/mimo-v2-flash"
+        ],
+        "baseline": [
+          "deepseek/deepseek-v4-flash",
+          "google/gemini-2.5-flash-lite"
+        ],
+        "budget-plus": [
+          "xiaomi/mimo-v2.5",
+          "mistralai/mistral-small-2603"
+        ],
+        "mid": [
+          "deepseek/deepseek-v3.1-terminus",
+          "xiaomi/mimo-v2.5-pro",
+          "qwen/qwen3.7-plus"
+        ],
+        "high": [
+          "minimax/minimax-m3"
+        ]
+      },
+      "copilot": {
+        "ultra-cheap": [
+          "copilot/gpt-5.4-nano",
+          "copilot/gpt-5-mini"
+        ],
+        "cheap": [
+          "copilot/gemini-3-flash",
+          "copilot/gpt-5.4-mini",
+          "copilot/claude-haiku-4.5"
+        ],
+        "mid": [
+          "copilot/gemini-2.5-pro",
+          "copilot/gemini-3.5-flash",
+          "copilot/gpt-5.3-codex",
+          "copilot/gemini-3.1-pro"
+        ],
+        "versatile": [
+          "copilot/gpt-5.4",
+          "copilot/claude-sonnet-4.6"
+        ],
+        "premium": [
+          "copilot/claude-opus-4.6",
+          "copilot/claude-opus-4.8",
+          "copilot/gpt-5.5"
+        ],
+        "ultra-premium": [
+          "copilot/claude-fable-5"
+        ]
+      }
     }
   },
   "model_parameters": {

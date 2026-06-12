@@ -1,0 +1,901 @@
+# Pi Extension Mechanisms — Used Hooks & Interaction Patterns
+#
+# Documents all mechanisms used by the routing-hooks and memory-hooks
+# extensions to interact with pi's event system, plus the complete
+# extension API reference from pi docs.
+#
+# Use this file to understand how to hook into pi for routing,
+# gating, state management, and tool orchestration.
+
+meta:
+  title: Pi Extension Mechanisms Reference
+  source_extensions:
+    - routing-hooks (template/agent/extensions/routing-hooks/index.ts)
+    - memory-hooks (template/agent/extensions/memory-hooks/index.ts)
+    - agentbridge-mcp-auto-setup (template/agent/extensions/agentbridge-mcp-auto-setup/index.ts)
+    - acp-question (template/agent/extensions/acp-question/index.ts)
+    - pi-usage-tool (template/agent/extensions/pi-usage-tool/index.ts)
+    - supi-context-tool (template/agent/extensions/supi-context-tool/index.ts)
+  purpose: "Reference for building extensions that hook into pi for routing, gating, state persistence, tool orchestration, and UI manipulation."
+
+# =============================================================================
+# MECHANISMS USED BY OUR EXTENSIONS
+# =============================================================================
+used_mechanisms:
+
+  # ── Event Hooks ────────────────────────────────────────────────────────────
+  events:
+
+    - name: before_agent_start
+      used_by: [memory-hooks, routing-hooks, acp-question, supi-context-tool]
+      description: >
+        Fired after user submits a prompt, before the agent loop starts.
+        Can modify the system prompt and/or inject a persistent message.
+      return_patterns:
+        - pattern: "Inject system prompt additions"
+          code: |
+            return { systemPrompt: event.systemPrompt + "\n\n## Extra instructions" };
+        - pattern: "Inject a persistent message"
+          code: |
+            return { message: { customType: "my-type", content: "Context", display: false } };
+      used_for:
+        - memory-hooks: Injects session-entries count into system prompt
+        - routing-hooks: Injects full routing table table on compaction recovery
+        - acp-question: Injects numbered-question instructions in ACP mode
+        - supi-context-tool: Stores system prompt reference for tool use
+      notes:
+        - event.systemPrompt is chained across extensions (later handlers see earlier modifications)
+        - Can optionally return { systemPrompt, message } or nothing at all
+
+    - name: message_end
+      used_by: [memory-hooks]
+      description: >
+        Fired when a message is finalized (user, assistant, or tool result).
+        The handler can inspect message content and optionally replace the message.
+      return_patterns:
+        - pattern: "Replace message (keep same role)"
+          code: |
+            return { message: { ...event.message, usage: { ... } } };
+      used_for:
+        - Detecting decision patterns in assistant responses via regex
+        - Periodically prompting LLM to save state via steer messages
+      notes:
+        - event.message.role: "assistant" | "user" | "toolResult"
+        - If returning a replacement, must keep same role
+        - Cannot block — only inspect/modify
+
+    - name: tool_call
+      used_by: [routing-hooks]
+      description: >
+        Fired before a tool executes. Can block the tool or modify its input.
+        event.input is mutable — mutations affect actual execution.
+      return_patterns:
+        - pattern: "Block a tool call"
+          code: |
+            return { block: true, reason: "[routing-hooks] Explanation of block" };
+        - pattern: "Modify tool input in-place (no return needed)"
+          code: |
+            event.input.command = `source ~/.profile\n${event.input.command}`;
+        - pattern: "Pass through (no return)"
+          code: null  # undefined return = pass through
+      used_for:
+        - Blocking bash commands like grep, find, cat, head, tail, ls, curl, ps, du
+        - Blocking `mv` and `sed -i` on source files (escalate after N hints)
+        - Requiring read-before-edit enforcement
+        - Gating AGENTS.md edits behind explicit user authorization
+        - Hinting AgentBridge refactor on source file edits
+      notes:
+        - Use isToolCallEventType("bash", event) for typed input access
+        - Mutations to event.input affect actual tool execution
+        - Later handlers see mutations made by earlier handlers
+        - Return { block: true, reason: "..." } to block; undefined to pass through
+
+    - name: tool_result
+      used_by: [routing-hooks]
+      description: >
+        Fired after tool execution, before tool_execution_end and final
+        toolResult message events. Can modify content, details, or isError.
+        Handlers chain like middleware (each sees previous handler's changes).
+      return_patterns:
+        - pattern: "Append hint to tool result content"
+          code: |
+            const existing = Array.isArray(event.content) ? event.content : [{ type: "text", text: String(event.content) }];
+            return { content: [...existing, { type: "text", text: `\n[routing-hooks] ${hint}` }] };
+      used_for:
+        - Tracking read paths for read-before-edit enforcement
+        - Tracking AgentBridge availability for conditional hinting
+        - Appending routing hints to tool results (e.g., "use ctx_execute_file")
+      notes:
+        - Handlers run in extension load order
+        - Can return partial patches: content, details, or isError
+        - Use isBashToolResult(event) for typed bash-result access
+        - In parallel tool mode, may interleave across tools
+
+    - name: session_before_compact
+      used_by: [memory-hooks]
+      description: >
+        Fired before compaction runs. Can cancel or provide a custom summary.
+      return_patterns:
+        - pattern: "Cancel compaction"
+          code: |
+            return { cancel: true };
+        - pattern: "Provide custom compaction summary"
+          code: |
+            return { compaction: { summary: "...", firstKeptEntryId: "...", tokensBefore: 12345 } };
+      used_for:
+        - Persisting extension state before compaction wipes context
+        - Prompting LLM to save pending decisions before context loss
+      notes:
+        - event has preparation, branchEntries, customInstructions, signal
+        - Don't return a compaction result — let pi-vcc handle it
+        - Use pi.sendMessage({...}, {deliverAs: "steer"}) to prompt LLM before proceeding
+
+    - name: session_before_switch
+      used_by: [memory-hooks]
+      description: >
+        Fired before starting a new session (/new) or switching (/resume).
+        Can cancel the switch.
+      return_patterns:
+        - pattern: "Cancel switch"
+          code: |
+            return { cancel: true };
+      used_for:
+        - Persisting extension state before session context is lost
+        - Prompting LLM to call mem_session_summary via steer message
+      notes:
+        - event.reason: "new" | "resume"
+        - event.targetSessionFile available for "resume"
+        - Cleanup work should go in session_shutdown, not here
+
+    - name: session_shutdown
+      used_by: [memory-hooks]
+      description: >
+        Fired before extension runtime is torn down. Final cleanup hook.
+      return_patterns: []
+      used_for:
+        - Final state persistence before exit
+        - Prompting LLM for final mem_session_summary
+      notes:
+        - event.reason: "quit" | "reload" | "new" | "resume" | "fork"
+        - event.targetSessionFile available for session replacement flows
+        - LLM may not have time to respond if shutdown is immediate
+
+  # ── Custom Tool Registration ──────────────────────────────────────────────
+  custom_tools:
+
+    - name: pi.registerTool()
+      used_by: [memory-hooks, agentbridge-mcp-auto-setup, pi-usage-tool, supi-context-tool]
+      description: >
+        Register a tool the LLM can call. Tools appear in the system prompt
+        and can have custom rendering, streaming progress, and typed parameters.
+      key_fields:
+        - name: Unique tool name (lowercase, underscore)
+        - label: Human-readable label
+        - description: Shown to LLM
+        - promptSnippet: One-line entry in "Available tools" section
+        - promptGuidelines: Tool-specific bullets in "Guidelines" section
+        - parameters: Schema via TypeBox Type.Object()
+        - execute: Async function(toolCallId, params, signal, onUpdate, ctx)
+        - renderCall (optional): Custom TUI rendering for tool call header
+        - renderResult (optional): Custom TUI rendering for tool result
+        - prepareArguments (optional): Compatibility shim for restored sessions
+      used_for:
+        - memory-hooks: memory-checkpoint, memory-status — state inspection/consolidation
+        - agentbridge-mcp-auto-setup: agentbridge_scan — MCP server discovery
+        - pi-usage-tool: get_usage_stats — session usage aggregation
+        - supi-context-tool: get_context_usage — context window analysis
+      notes:
+        - Can be called during extension load, session_start, commands, or events
+        - New tools are refreshed immediately in same session
+        - StringEnum from @earendil-works/pi-ai for Google-compatible enums
+        - TypeError.Schema instead of TypeBox Type.Object for ACP-compatible tools
+        - Use withFileMutationQueue() if your tool mutates files (parallel tool safety)
+        - Return terminate: true to skip follow-up LLM call (when ALL tools in batch do it)
+        - Throw to signal isError to LLM; returning a value never sets error flag
+
+  # ── State Persistence ────────────────────────────────────────────────────
+  state_persistence:
+
+    - name: pi.appendEntry()
+      used_by: [memory-hooks]
+      description: >
+        Store extension state in session as a custom entry.
+        Survives restarts and compaction. Does NOT participate in LLM context.
+      signature: pi.appendEntry(customType: string, data?: unknown)
+      retrieval_pattern: |
+        // On session_start, reconstruct state from entries:
+        for (const entry of ctx.sessionManager.getEntries()) {
+          if (entry.type === "custom" && entry.customType === "my-state") {
+            state = entry.data;
+          }
+        }
+      used_for:
+        - Persisting memory-hooks state (lastSavePromptTurn, pendingDecisionCount, etc.)
+        - Persisting consolidation and checkpoint records
+      notes:
+        - Use for state that must survive session reloads and compactions
+        - Not visible to the LLM — purely extension metadata
+        - Consider cleanup to avoid unbounded growth (memory-hooks warns at >10 entries)
+
+    - name: ctx.sessionManager.getEntries()
+      used_by: [memory-hooks, routing-hooks]
+      description: >
+        Read-only access to all session entries. Returns the full entry list.
+      used_for:
+        - memory-hooks: Restoring state from persisted custom entries
+        - memory-hooks: Counting entries for system prompt injection
+        - routing-hooks: Finding last user message for AGENTS.md authorization check
+        - routing-hooks: Detecting compact summary for routing-table reinjection
+      notes:
+        - Entries have type, customType, data, message, id, parentId, timestamp, etc.
+        - For tool_call events, state is synced through current assistant message
+
+  # ── Steer Messages ────────────────────────────────────────────────────────
+  steer_messages:
+
+    - name: pi.sendMessage() with deliverAs
+      used_by: [memory-hooks, routing-hooks]
+      description: >
+        Inject a custom message into the session. Invisible to user unless
+        display: true. Delivery mode controls when the LLM sees it.
+      delivery_modes:
+        - steer: Delivered after current tool calls finish, before next LLM call
+        - followUp: Delivered when agent has no more tool calls (waits)
+        - nextTurn: Queued for next user prompt (no interruption)
+      key_options:
+        - customType: String identifier for the message
+        - content: Message text
+        - display: true to show in TUI, false (default) for hidden
+        - details: Optional structured data
+        - deliverAs: "steer" (default), "followUp", "nextTurn"
+        - triggerTurn: Force LLM response if agent is idle
+      used_for:
+        - memory-hooks: Prompting LLM to call mem_save on decision detection
+        - memory-hooks: Prompting LLM to call mem_session_summary on switch/compact/shutdown
+        - routing-hooks: Hinting AgentBridge alternatives on source-file reads
+        - routing-hooks: Hinting AgentBridge refactor on source-file edits
+      notes:
+        - Steer messages appear in the LLM's context but not in the visible TUI
+        - The LLM can act on them or ignore them per AGENTS.md instructions
+        - For actual user messages, use pi.sendUserMessage()
+
+  # ── Tool Input Mutation ─────────────────────────────────────────────────
+  tool_input_mutation:
+
+    - name: event.input mutation (tool_call)
+      used_by: [routing-hooks]
+      description: >
+        The event.input object in tool_call handlers is mutable.
+        Mutations directly affect the actual tool execution.
+      pattern: |
+        pi.on("tool_call", async (event, ctx) => {
+          if (isToolCallEventType("bash", event)) {
+            event.input.command = `source ~/.profile\n${event.input.command}`;
+          }
+        });
+      used_for:
+        - Not directly used by routing-hooks for mutation (blocks/hints instead)
+        - Available pattern for extensions that need to modify tool args
+      notes:
+        - No re-validation after mutation
+        - Later handlers see mutations from earlier handlers
+
+  # ── Type-Narrowing Helpers ──────────────────────────────────────────────
+  type_narrowing:
+
+    - name: isToolCallEventType()
+      used_by: [routing-hooks]
+      description: >
+        Type-guard for narrowing tool_call events to specific tools.
+        Provides typed event.input.
+      pattern: |
+        import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
+
+        pi.on("tool_call", async (event, ctx) => {
+          if (isToolCallEventType("bash", event)) {
+            // event.input is { command: string; timeout?: number }
+          }
+        });
+      used_for:
+        - Checking if a tool_call is a bash command before inspecting its command text
+      notes:
+        - Also available: isBashToolResult(event) for tool_result events
+        - Can use with custom tool types: isToolCallEventType<"my_tool", MyInput>("my_tool", event)
+
+  # ── Conditional Extension Loading ────────────────────────────────────────
+  conditional_loading:
+
+    - name: Async extension factory + Environment detection
+      used_by: [acp-question]
+      description: >
+        Extension exports an async default function that detects runtime
+        environment and returns early (no-op) in non-target modes.
+      pattern: |
+        export default async function (pi: ExtensionAPI) {
+          if (!isAcpMode()) return;  // No-op in non-ACP modes
+          pi.on("before_agent_start", async (event, ctx) => {
+            return { systemPrompt: event.systemPrompt + "\n\n" + ACP_QUESTION_INSTRUCTIONS };
+          });
+        }
+      detection_methods (isAcpMode):
+        - process.env.IS_ACP === "true"
+        - process.env.npm_lifecycle_script === "pi-acp"
+        - process.env.PATH?.includes("acp-agents")
+        - process.env.__CFBundleIdentifier?.includes("jetbrains")
+      used_for:
+        - ACP question extension is a no-op in TUI mode (uses structured ask_user_question there)
+        - Only injects numbered-question prompt in ACP mode
+
+  # ── MCP Server Discovery ────────────────────────────────────────────────
+  mcp_discovery:
+
+    - name: AgentBridge MCP auto-discovery with pi.registerTool()
+      used_by: [agentbridge-mcp-auto-setup]
+      description: >
+        Scans ports 8642-8662 for IntelliJ AgentBridge MCP servers,
+        writes/merges .pi/mcp.json config, and registers a tool to
+        trigger scanning manually.
+      key_patterns:
+        - HTTP JSON-RPC requests to localhost ports to discover MCP servers
+        - YAML parsing with `yaml` npm package for agentbridge_tools.yaml
+        - File I/O to write .pi/mcp.json with discovered server URLs
+        - TypeBox Type.Object() for typed tool parameters
+        - ACP-compatible numbered-list response for server selection
+      used_for:
+        - Automated IntelliJ AgentBridge MCP setup without manual configuration
+
+  # ── Context Usage Inspection ────────────────────────────────────────────
+  context_inspection:
+
+    - name: ctx.getContextUsage() / ctx.getSystemPrompt()
+      used_by: [supi-context-tool]
+      description: >
+        Access current context usage statistics and the system prompt
+        string from within tool execution.
+      pattern: |
+        const usage = ctx.getContextUsage();
+        const systemPrompt = ctx.getSystemPrompt();
+        // usage.tokens, usage.contextWindow, etc.
+      used_for:
+        - Building context usage reports (token breakdown by section)
+        - Analyzing system prompt composition for tool definition sizing
+
+    - name: pi.getActiveTools() / pi.getAllTools() / pi.setActiveTools()
+      used_by: [supi-context-tool]
+      description: >
+        List and manage active tools. getAllTools() returns name, description,
+        parameters, promptGuidelines, and sourceInfo.
+      used_for:
+        - Computing tool definition token costs in context usage reports
+
+  # ── Session Data Scanning ──────────────────────────────────────────────
+  session_data_scanning:
+
+    - name: Session JSONL file scanning
+      used_by: [pi-usage-tool]
+      description: >
+        Reads session JSONL files from ~/.pi/agent/sessions/ and
+        conversation-compact/ to aggregate usage statistics.
+      fields_read:
+        - entry.type === "message" && entry.message.role === "assistant"
+        - entry.message.usage (input_tokens, output_tokens, cache_read, cache_write, cost)
+        - entry.timestamp, entry.provider, entry.model
+      used_for:
+        - get_usage_stats: Aggregating token/cost data across sessions
+      notes:
+        - Uses node:fs/promises for async file I/O
+        - Malformed lines are silently skipped
+
+  # ── Helper Utilities ────────────────────────────────────────────────────
+  helper_utilities:
+
+    - name: stripQuoted() — string manipulation
+      used_by: [routing-hooks]
+      description: >
+        Strips quoted strings from a command before pattern matching,
+        preventing false positives when routing tools like grep or find
+        appear inside filenames or quoted arguments.
+      pattern: |
+        function stripQuoted(cmd: string): string {
+          return cmd
+            .replace(/"[^"\\]*(?:\\.[^"\\]*)*"/g, '""')
+            .replace(/'[^'\\]*(?:\\.[^'\\]*)*'/g, "''");
+        }
+
+
+# =============================================================================
+# COMPLETE PI EXTENSION API REFERENCE
+# =============================================================================
+api_reference:
+
+  # ── All Available Events ──────────────────────────────────────────────────
+  events:
+
+    - name: project_trust
+      type: startup
+      description: >
+        Fired before pi decides whether to trust a project. Only user/global
+        extensions and CLI -e extensions participate.
+      return_required: |
+        { trusted: "yes" | "no" | "undecided", remember?: boolean }
+      key_fields:
+        - event.cwd: Current working directory
+      notes:
+        - First "yes"/"no" return wins and suppresses built-in prompt
+        - Use remember: true to persist the decision
+        - Check ctx.hasUI before prompting
+
+    - name: resources_discover
+      type: resource
+      description: >
+        Fired after session_start so extensions can contribute skill, prompt,
+        and theme paths.
+      key_fields:
+        - event.cwd: Current working directory
+        - event.reason: "startup" | "reload"
+      return_pattern: |
+        return { skillPaths: ["..."], promptPaths: ["..."], themePaths: ["..."] };
+
+    - name: session_start
+      type: session
+      description: >
+        Fired when a session is started, loaded, or reloaded.
+      key_fields:
+        - event.reason: "startup" | "reload" | "new" | "resume" | "fork"
+        - event.previousSessionFile: Present for "new", "resume", "fork"
+
+    - name: session_before_switch
+      type: session
+      description: >
+        Fired before /new or /resume. Can cancel.
+      key_fields:
+        - event.reason: "new" | "resume"
+        - event.targetSessionFile: Only for "resume"
+      return_pattern: return { cancel: true };
+
+    - name: session_before_fork
+      type: session
+      description: >
+        Fired before /fork or /clone. Can cancel.
+      key_fields:
+        - event.entryId: ID of selected entry
+        - event.position: "before" (fork) | "at" (clone)
+      return_pattern: return { cancel: true };
+
+    - name: session_before_compact
+      type: session
+      description: >
+        Fired before compaction. Can cancel or provide custom summary.
+      key_fields:
+        - event.preparation, event.branchEntries, event.customInstructions, event.signal
+      return_patterns:
+        - return { cancel: true };
+        - return { compaction: { summary: "...", firstKeptEntryId: "...", tokensBefore: N } };
+
+    - name: session_compact
+      type: session
+      description: >
+        Fired after compaction completes.
+      key_fields:
+        - event.compactionEntry, event.fromExtension
+
+    - name: session_before_tree
+      type: session
+      description: >
+        Fired before /tree navigation. Can cancel or provide custom summary.
+      key_fields:
+        - event.preparation, event.signal
+      return_patterns:
+        - return { cancel: true };
+        - return { summary: { summary: "...", details: {} } };
+
+    - name: session_tree
+      type: session
+      description: >
+        Fired after /tree navigation completes.
+      key_fields:
+        - event.newLeafId, oldLeafId, summaryEntry, fromExtension
+
+    - name: session_shutdown
+      type: session
+      description: >
+        Fired before extension runtime is torn down. Cleanup and save state.
+      key_fields:
+        - event.reason: "quit" | "reload" | "new" | "resume" | "fork"
+        - event.targetSessionFile
+
+    - name: before_agent_start
+      type: agent
+      description: >
+        Fired after user submits prompt, before agent loop. Can inject
+        message and/or modify system prompt.
+      key_fields:
+        - event.prompt, event.images
+        - event.systemPrompt: Chained across handlers
+        - event.systemPromptOptions: Structured options used to build system prompt
+          (.customPrompt, .selectedTools, .toolSnippets, .promptGuidelines,
+           .appendSystemPrompt, .cwd, .contextFiles, .skills)
+      return_patterns:
+        - return { systemPrompt: event.systemPrompt + "..." };
+        - return { message: { customType, content, display } };
+        - return { systemPrompt: "...", message: {...} };
+
+    - name: agent_start
+      type: agent
+      description: Fired once per user prompt.
+
+    - name: agent_end
+      type: agent
+      description: Fired when agent finishes processing a prompt.
+      key_fields:
+        - event.messages: Messages from this prompt
+
+    - name: turn_start
+      type: agent
+      description: Fired for each turn (one LLM response + tool calls).
+      key_fields:
+        - event.turnIndex, event.timestamp
+
+    - name: turn_end
+      type: agent
+      description: Fired when a turn completes.
+      key_fields:
+        - event.turnIndex, event.message, event.toolResults
+
+    - name: message_start
+      type: agent
+      description: >
+        Fired when a message starts being created.
+        Fires for user, assistant, and toolResult messages.
+      key_fields:
+        - event.message
+
+    - name: message_update
+      type: agent
+      description: Fired for assistant streaming updates.
+      key_fields:
+        - event.message
+        - event.assistantMessageEvent (token-by-token stream event)
+
+    - name: message_end
+      type: agent
+      description: >
+        Fired when a message is finalized. Can replace the message
+        (must keep same role).
+      key_fields:
+        - event.message (role, content, usage, etc.)
+      return_pattern: return { message: { ...event.message, usage: { ... } } };
+
+    - name: tool_execution_start
+      type: agent
+      description: Fired when a tool execution begins.
+      key_fields:
+        - event.toolCallId, event.toolName, event.args
+
+    - name: tool_execution_update
+      type: agent
+      description: Fired for streaming progress during tool execution.
+      key_fields:
+        - event.toolCallId, event.toolName, event.args, event.partialResult
+
+    - name: tool_execution_end
+      type: agent
+      description: Fired when a tool execution completes.
+      key_fields:
+        - event.toolCallId, event.toolName, event.result, event.isError
+
+    - name: context
+      type: agent
+      description: >
+        Fired before each LLM call. Modify messages non-destructively
+        (deep copy — safe to modify in place).
+      key_fields:
+        - event.messages: Deep copy, safe to mutate
+      return_pattern: return { messages: filteredMessages };
+
+    - name: before_provider_request
+      type: agent
+      description: >
+        Fired after provider payload is built, right before sending.
+        Can replace the entire payload.
+      key_fields:
+        - event.payload: The serialized provider request
+      return_pattern: return { ...event.payload, temperature: 0 };
+
+    - name: after_provider_response
+      type: agent
+      description: >
+        Fired after HTTP response received, before stream body is consumed.
+      key_fields:
+        - event.status: HTTP status code
+        - event.headers: Normalized response headers
+
+    - name: model_select
+      type: model
+      description: >
+        Fired when model changes via /model, Ctrl+P cycling, or session restore.
+      key_fields:
+        - event.model: Newly selected model
+        - event.previousModel: Previous model (or undefined)
+        - event.source: "set" | "cycle" | "restore"
+
+    - name: thinking_level_select
+      type: model
+      description: >
+        Fired when thinking level changes. Notification-only; return values ignored.
+      key_fields:
+        - event.level: New level
+        - event.previousLevel: Previous level
+
+    - name: tool_call
+      type: tool
+      description: >
+        Fired before tool executes. Can block or modify input.
+        event.input is mutable. See used_mechanisms.events for full details.
+
+    - name: tool_result
+      type: tool
+      description: >
+        Fired after tool execution. Can modify result content/details/isError.
+        Handlers chain as middleware.
+
+    - name: user_bash
+      type: user
+      description: >
+        Fired when user executes ! or !! commands. Can intercept and
+        replace operations or provide result directly.
+      key_fields:
+        - event.command, event.excludeFromContext, event.cwd
+      return_patterns:
+        - return { operations: customBashOps };
+        - return { result: { output, exitCode, cancelled, truncated } };
+
+    - name: input
+      type: user
+      description: >
+        Fired when user input is received (before skill/template expansion).
+        Can intercept, transform, or handle.
+      key_fields:
+        - event.text: Raw input
+        - event.images: Attached images
+        - event.source: "interactive" | "rpc" | "extension"
+        - event.streamingBehavior: "steer" | "followUp" | undefined
+      return_patterns:
+        - return { action: "continue" };     # Pass through (default)
+        - return { action: "transform", text: "..." };  # Modify then continue
+        - return { action: "handled" };      # Skip agent entirely
+
+  # ── ExtensionAPI Methods ─────────────────────────────────────────────────
+  api_methods:
+
+    - name: pi.on(event, handler)
+      description: Subscribe to lifecycle events. See events section above.
+
+    - name: pi.registerTool(definition)
+      description: Register a tool the LLM can call. See custom_tools section.
+
+    - name: pi.sendMessage(message, options?)
+      description: Inject a custom message into the session.
+      key_options:
+        - customType, content, display, details
+        - deliverAs: "steer" | "followUp" | "nextTurn"
+        - triggerTurn: Force LLM response if idle
+
+    - name: pi.sendUserMessage(content, options?)
+      description: Send a real user message that triggers a turn.
+      key_options:
+        - content: string | Array<{type: "text"|"image", ...}>
+        - deliverAs: "steer" | "followUp" (required when streaming)
+
+    - name: pi.appendEntry(customType, data?)
+      description: Persist extension state in session (not in LLM context).
+
+    - name: pi.setSessionName(name)
+      description: Set session display name for selector.
+
+    - name: pi.getSessionName()
+      description: Get current session name.
+
+    - name: pi.setLabel(entryId, label)
+      description: Set/clear a label on an entry for /tree bookmarking.
+
+    - name: pi.registerCommand(name, options)
+      description: Register a /command.
+      options:
+        - description: Help text
+        - handler: async (args, ctx: ExtensionCommandContext) => void
+        - getArgumentCompletions: (prefix) => AutocompleteItem[] | null
+
+    - name: pi.getCommands()
+      description: List available commands (extension, prompt, skill).
+
+    - name: pi.registerMessageRenderer(customType, renderer)
+      description: Register custom TUI renderer for messages with given customType.
+
+    - name: pi.registerShortcut(shortcut, options)
+      description: Register keyboard shortcut.
+      options:
+        - description, handler: async (ctx) => void
+
+    - name: pi.registerFlag(name, options)
+      description: Register CLI flag.
+      options:
+        - description, type: "boolean" | "string", default
+
+    - name: pi.exec(command, args, options?)
+      description: Execute shell command. Returns {stdout, stderr, code, killed}.
+
+    - name: pi.getActiveTools()
+      description: Get list of active tool names.
+
+    - name: pi.getAllTools()
+      description: Get all tools with name, description, parameters, promptGuidelines, sourceInfo.
+
+    - name: pi.setActiveTools(names)
+      description: Enable/disable tools dynamically.
+
+    - name: pi.setModel(model)
+      description: Set current model. Returns false if no API key available.
+
+    - name: pi.getThinkingLevel()
+      description: Get current thinking level ("off" | "minimal" | "low" | "medium" | "high" | "xhigh").
+
+    - name: pi.setThinkingLevel(level)
+      description: Set thinking level (clamped to model capabilities).
+
+    - name: pi.events
+      description: Shared event bus for inter-extension communication (EventEmitter).
+
+    - name: pi.registerProvider(name, config)
+      description: Register or override a model provider dynamically.
+      config includes: baseUrl, apiKey, api, models, oauth, headers, streamSimple
+
+    - name: pi.unregisterProvider(name)
+      description: Remove a previously registered provider. Restores overridden built-ins.
+
+    - name: pi.getFlag(name)
+      description: Check value of a registered CLI flag.
+
+  # ── ExtensionContext Properties & Methods ────────────────────────────────
+  extension_context:
+
+    - property: ctx.ui
+      description: UI interaction methods
+      methods:
+        - select(title, options, opts?): Promise<string | undefined>
+        - confirm(title, message, opts?): Promise<boolean>
+        - input(title, placeholder, opts?): Promise<string | undefined>
+        - editor(title, text, opts?): Promise<string | undefined>
+        - notify(text, level?): void  # "info" | "warning" | "error"
+        - custom(factory, opts?): Promise<T>  # Custom component, replaces editor
+        - setStatus(id, text): void  # Footer status indicator
+        - setWidget(id, lines/callback, opts?): void  # Widget above/below editor
+        - setFooter(factory | undefined): void  # Replace built-in footer
+        - setTitle(text): void
+        - setEditorText(text): void
+        - getEditorText(): string
+        - pasteToEditor(text): void
+        - setWorkingMessage(text?): void
+        - setWorkingVisible(visible): void
+        - setWorkingIndicator(indicator?): void
+        - getToolsExpanded(): boolean
+        - setToolsExpanded(expanded): void
+        - setEditorComponent(factory | undefined): void
+        - getEditorComponent(): factory | undefined
+        - setHeader(factory?): void  # Replace startup header
+        - getAllThemes(): Array<{name, path?}>
+        - getTheme(name): Theme | undefined
+        - setTheme(name/theme): {success, error?}
+        - addAutocompleteProvider(factory): void
+        - Dialogs support timeout option and AbortSignal
+        - Overlay mode: custom(factory, {overlay: true, overlayOptions: {...}})
+
+    - property: ctx.mode
+      description: Current run mode
+      values: "tui" | "rpc" | "json" | "print"
+
+    - property: ctx.hasUI
+      description: true in TUI and RPC modes, false in print/json
+
+    - property: ctx.cwd
+      description: Current working directory
+
+    - property: ctx.isProjectTrusted()
+      description: Returns whether project-local trust is active
+
+    - property: ctx.sessionManager
+      description: Read-only session state access
+      methods:
+        - getEntries(): All entries
+        - getBranch(): Current branch entries
+        - getLeafId(): Current leaf entry ID
+        - getSessionFile(): Session file path or null
+        - getLabel(entryId): Get label for entry
+
+    - property: ctx.modelRegistry / ctx.model
+      description: Access to models, API keys, and current model info
+
+    - property: ctx.signal
+      description: AbortSignal for the current agent turn (may be undefined)
+
+    - property: ctx.isIdle()
+      description: Whether the agent is idle
+
+    - property: ctx.abort()
+      description: Abort the current agent turn
+
+    - property: ctx.hasPendingMessages()
+      description: Whether there are queued messages
+
+    - property: ctx.shutdown()
+      description: Request graceful shutdown of pi
+
+    - property: ctx.getContextUsage()
+      description: Get context usage {tokens, contextWindow}
+
+    - property: ctx.compact(options?)
+      description: Trigger compaction {customInstructions, onComplete, onError}
+
+    - property: ctx.getSystemPrompt()
+      description: Get current system prompt string
+
+  # ── ExtensionCommandContext (commands only) ─────────────────────────────
+  extension_command_context:
+
+    - property: ctx.waitForIdle()
+      description: Wait for agent to finish streaming
+
+    - property: ctx.getSystemPromptOptions()
+      description: Get base inputs for building system prompt
+      fields: customPrompt, selectedTools, toolSnippets, promptGuidelines,
+              appendSystemPrompt, cwd, contextFiles, skills
+
+    - property: ctx.newSession(options?)
+      description: Create a new session
+      options: parentSession, setup, withSession
+
+    - property: ctx.fork(entryId, options?)
+      description: Fork from a specific entry
+      options: position ("before"|"at"), withSession
+
+    - property: ctx.navigateTree(targetId, options?)
+      description: Navigate to a point in session tree
+      options: summarize, customInstructions, replaceInstructions, label
+
+    - property: ctx.switchSession(sessionPath, options?)
+      description: Switch to a different session file
+      options: withSession
+
+    - property: ctx.reload()
+      description: Run reload flow (same as /reload)
+
+  # ── Importable Utilities ─────────────────────────────────────────────────
+  importable_utilities:
+
+    - import: "@earendil-works/pi-coding-agent"
+      items:
+        - type ExtensionAPI, ExtensionContext, ExtensionCommandContext
+        - isToolCallEventType(), isBashToolResult()
+        - truncateHead, truncateTail, truncateLine
+        - formatSize, DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES
+        - createReadTool, createBashTool, createWriteTool, createEditTool
+        - createLsTool, createGrepTool, createFindTool
+        - ReadOperations, BashOperations, WriteOperations, EditOperations
+        - LsOperations, GrepOperations, FindOperations
+        - createLocalBashOperations
+        - withFileMutationQueue
+        - highlightCode, getLanguageFromPath
+        - keyHint, keyText, rawKeyHint
+        - CustomEditor (base class for custom editors)
+        - SessionManager (static: list, listAll)
+        - Type from typebox (for parameter schemas)
+
+    - import: "@earendil-works/pi-ai"
+      items:
+        - StringEnum (for Google-compatible enums)
+
+    - import: "@earendil-works/pi-tui"
+      items:
+        - Text, Component, Container, Box, etc.
+        - matchesKey
+        - AutocompleteItem

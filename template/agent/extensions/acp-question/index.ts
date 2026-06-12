@@ -13,10 +13,14 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 /**
  * Detect whether we're running under ACP (Agent Client Protocol) via pi-acp.
  *
- * Primary signal: `npm_lifecycle_script` set to `pi-acp` by the JetBrains launcher.
- * Fallback signals: ACP agents directory in PATH, or JetBrains bundle identifier.
+ * Detection chain (return on first match):
+ * 1. `IS_ACP=true` env var — explicit, most reliable signal
+ * 2. `npm_lifecycle_script` set to `pi-acp` by the JetBrains launcher
+ * 3. ACP agents directory in PATH
+ * 4. JetBrains bundle identifier (macOS)
  */
 function isAcpMode(): boolean {
+  if (process.env.IS_ACP === "true") return true;
   if (process.env.npm_lifecycle_script === "pi-acp") return true;
   if (process.env.PATH?.includes("acp-agents")) return true;
   if (process.env.__CFBundleIdentifier?.includes("jetbrains")) return true;

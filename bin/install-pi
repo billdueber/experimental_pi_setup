@@ -502,7 +502,7 @@ if [[ -f "$ROUTING_FILE" ]]; then
     # yq is a required prerequisite (checked at top of script).
     # Extract each entry as a single line of JSON to avoid
     # IFS field-splitting issues with shell-special chars.
-    yq eval -o=json '.' "$ROUTING_FILE" 2>/dev/null | jq -c '.[]' | while read -r entry; do
+    yq eval-all -o=json '.' "$ROUTING_FILE" 2>/dev/null | jq -s '.[1][]' -c | while read -r entry; do
       name=$(echo "$entry" | jq -r '.name // empty')
       dest=$(echo "$entry" | jq -r '.destination // empty')
       purpose=$(echo "$entry" | jq -r '.purpose // empty')
@@ -590,6 +590,15 @@ fi
 log "Installing whatever .json config files are in the template..."
 cp $TEMPLATE_DIR/*.json "$PI_AGENT_DIR/" 2>/dev/null || true
 ok "Copied additional config files from template to $PI_AGENT_DIR/"
+
+log "Adding pre-configurted AgentBridge tools list to $PI_AGENT_DIR/agentbridge_tools.yaml..."
+if [[ -f "$PI_AGENT_DIR/agentbridge_tools.yaml" && "$FORCE" == "false" ]]; then
+  warn "agentbridge_tools.yaml already exists: $PI_AGENT_DIR/agentbridge_tools.yaml"
+  warn "Use --force to overwrite, or merge manually."
+else
+  cp "$TEMPLATE_DIR/agentbridge_tools.yaml" "$PI_AGENT_DIR/agentbridge_tools.yaml" 2>/dev/null || warn "Failed to copy agentbridge_tools.yaml"
+  ok "AgentBridge tools configuration installed"
+fi
 
 
 
@@ -862,9 +871,18 @@ echo "Secondary: OpenRouter (set OPENROUTER_API_KEY or ~/.pi/secrets/openrouter.
 echo ""
 echo "Next steps:"
 echo "  1. Start pi: pi"
-echo "  2. Authenticate Copilot: run /login inside pi, select GitHub Copilot"
-echo "  3. Start engram: engram serve"
-echo "  4. Verify: bin/verify-pi"
+echo "  2. Authenticate Copilot:"
+echo "    - run /login inside pi"
+echo "    - select 'Use a subscription'"
+echo "     - choose GitHub Copilot "
+echo "     - hit return and follow prompts (opens browser for OAuth)"
+echo "  3. To add an openrouter key:
+           - Get API key from https://openrouter.ai/keys
+           - run /login inside pi
+           - select 'Use an API key'
+           - select 'Openrouter'
+           - paste the key and hit return"
+echo "  4. Start engram: engram serve"
 
 if [[ ${#MISSING_BREW[@]} -gt 0 ]]; then
   UNIQUE_BREW=($(printf '%s\n' "${MISSING_BREW[@]}" | sort -u))

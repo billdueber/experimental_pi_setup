@@ -28,6 +28,13 @@
   - Document recommendations
 
 - [ ] **Revisit memory system for multi-project work**
+
+- [ ] **Switch acp-question guard to IS_ACP env var + add prompt-injection routing**
+  - Replace current `isAcpMode()` heuristics (npm_lifecycle_script, PATH, CFBundleIdentifier)
+    with `process.env.IS_ACP !== undefined && process.env.IS_ACP !== 'false'`
+  - Add `else` branch in `before_agent_start` hook: when `IS_ACP` is `'false'`,
+    inject prompt instruction to prefer `ask_user_question` tool over inline questions
+  - Decision: Option 1 (prompt injection) — one extension, one hook, both branches
   - Current: engram tags memories by cwd project
   - Problem: cross-project work via AgentBridge mis-tags memories
   - Options:

@@ -5,14 +5,14 @@
  * ports 8642-8662, then writes/merges the project-specific MCP config
  * so Pi can use each one without manual setup.
  *
- * - Auto-scans on startup (session_start)
- * - Manual re-scan via /agentbridge-scan command or agentbridge_scan tool
+ * - Manual re-scan via agentbridge_scan tool (works in ACP mode)
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { execSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as http from "node:http";
 import { parse as parseYaml } from "yaml";
@@ -29,10 +29,10 @@ interface DiscoveredServer {
 }
 
 /**
- * Load agentbridge_tools.yaml and extract tools with enabled: false
+ * Load agentbridge_tools.yaml from canonical location and extract tools with enabled: false
  */
-function loadExcludeTools(extensionDir: string): string[] | null {
-  const yamlPath = path.join(extensionDir, "agentbridge_tools.yaml");
+function loadExcludeTools(): string[] | null {
+  const yamlPath = path.join(os.homedir(), ".pi", "agent", "agentbridge_tools.yaml");
   if (!fs.existsSync(yamlPath)) {
     return null;
   }
@@ -128,33 +128,54 @@ function extractProjectName(projectPath: string): string {
 }
 
 /**
+ * Sanitize a server name for use in MCP config keys.
+ * Replaces special characters with underscores.
+ */
+function sanitizeServerName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+/**
  * Scan ports 8642-8662 for ALL live AgentBridge MCP servers
  */
 async function scanAllPorts(): Promise<DiscoveredServer[]> {
-  const servers: DiscoveredServer[] = [];
+  const ports: number[] = [];
+  for (let p = PORT_RANGE_START; p <= PORT_RANGE_END; p++) {
+    ports.push(p);
+  }
+
+  const CONCURRENCY = 5;
   const seenProjects = new Map<string, number>();
+  let index = 0;
 
-  for (let port = PORT_RANGE_START; port <= PORT_RANGE_END; port++) {
-    try {
-      const response = await mcpRequest(port, "tools/call", {
-        name: "get_project_info",
-        arguments: {},
-      });
+  async function worker(): Promise<void> {
+    while (index < ports.length) {
+      const port = ports[index++];
+      try {
+        const response = await mcpRequest(port, "tools/call", {
+          name: "get_project_info",
+          arguments: {},
+        });
 
-      const projectPath = extractProjectPath(response);
-      if (projectPath) {
-        const projectName = extractProjectName(projectPath);
+        const projectPath = extractProjectPath(response);
+        if (projectPath) {
+          const projectName = extractProjectName(projectPath);
 
-        const existingPort = seenProjects.get(projectName);
-        if (existingPort === undefined || port < existingPort) {
-          seenProjects.set(projectName, port);
+          const existingPort = seenProjects.get(projectName);
+          if (existingPort === undefined || port < existingPort) {
+            seenProjects.set(projectName, port);
+          }
         }
+      } catch {
+        continue;
       }
-    } catch {
-      continue;
     }
   }
 
+  const workers = Array.from({ length: CONCURRENCY }, () => worker());
+  await Promise.all(workers);
+
+  const servers: DiscoveredServer[] = [];
   for (const [projectName, port] of seenProjects) {
     servers.push({
       port,
@@ -190,7 +211,7 @@ function writeConfig(
 
   // Remove stale agentbridge_* entries
   const currentNames = new Set(
-    servers.map((s) => `agentbridge_${s.projectName}`)
+    servers.map((s) => `agentbridge_${sanitizeServerName(s.projectName)}`)
   );
   for (const key of Object.keys(config.mcpServers)) {
     if (key.startsWith("agentbridge_") && !currentNames.has(key)) {
@@ -200,7 +221,7 @@ function writeConfig(
 
   // Add/update entries for each discovered server
   for (const server of servers) {
-    const entryName = `agentbridge_${server.projectName}`;
+    const entryName = `agentbridge_${sanitizeServerName(server.projectName)}`;
     config.mcpServers[entryName] = {
       url: `http://127.0.0.1:${server.port}/mcp`,
       directTools: false,
@@ -256,8 +277,7 @@ async function configureServers(
   servers: DiscoveredServer[],
   selectedNames: string[]
 ): Promise<string> {
-  const extensionDir = path.dirname(__filename);
-  const excludeTools = loadExcludeTools(extensionDir) ?? [];
+  const excludeTools = loadExcludeTools() ?? [];
 
   const selected = servers.filter((s) =>
     selectedNames.includes(s.projectName)
@@ -314,101 +334,7 @@ async function configureServers(
   );
 }
 
-/**
- * Core scan-and-configure logic (auto-connects all discovered servers).
- * Used by session_start and legacy code path.
- */
-async function scanAndConfigure(): Promise<string> {
-  const { servers, error } = await scanForServers();
-  if (error) return `[agentbridge-scan] ${error}`;
-  const allNames = servers.map((s) => s.projectName);
-  return configureServers(servers, allNames);
-}
-
 export default function agentbridgeMcpAutoSetup(pi: ExtensionAPI) {
-  // Register slash command for manual re-scan
-  pi.registerCommand("agentbridge-scan", {
-    description:
-      "Scan ports 8642-8662 for AgentBridge MCP servers and update .pi/mcp.json",
-    handler: async (_args, ctx) => {
-      if (!ctx.hasUI) {
-        // Non-interactive (print/json mode): auto-connect all
-        ctx.ui.notify("Scanning for AgentBridge servers...", "info");
-        const result = await scanAndConfigure();
-        ctx.ui.notify(result, "info");
-        return;
-      }
-
-      // Phase 1: Scan
-      ctx.ui.notify("Scanning for AgentBridge servers...", "info");
-      const { servers, error } = await scanForServers();
-      if (error) {
-        ctx.ui.notify(error, "error");
-        return;
-      }
-
-      // Phase 2: Present numbered list and ask which to connect
-      const numberedList = servers
-        .map((s, i) => `  ${i + 1}. ${s.projectName} (port ${s.port})`)
-        .join("\n");
-
-      const answer = await ctx.ui.input(
-        `Discovered ${servers.length} AgentBridge server(s):\n${numberedList}\n\nWhich to connect? (numbers, comma-separated, or "all")`,
-        !servers.some((s) => s.projectName === "all") ? "all" : ""
-      );
-
-      if (!answer || answer.trim() === "") {
-        ctx.ui.notify("[agentbridge-scan] Cancelled — no servers selected.", "info");
-        return;
-      }
-
-      const trimmed = answer.trim().toLowerCase();
-
-      let selectedNames: string[];
-      if (trimmed === "all") {
-        selectedNames = servers.map((s) => s.projectName);
-      } else {
-        // Parse comma/space-separated numbers or names
-        const parts = trimmed.split(/[,\s]+/).filter(Boolean);
-        selectedNames = [];
-        for (const part of parts) {
-          const num = parseInt(part, 10);
-          if (
-            !isNaN(num) &&
-            num >= 1 &&
-            num <= servers.length
-          ) {
-            selectedNames.push(servers[num - 1].projectName);
-          } else {
-            // Treat as a project name match (case-insensitive)
-            const match = servers.find(
-              (s) => s.projectName.toLowerCase() === part
-            );
-            if (match) selectedNames.push(match.projectName);
-          }
-        }
-        // Deduplicate while preserving order
-        selectedNames = [...new Set(selectedNames)];
-      }
-
-      if (selectedNames.length === 0) {
-        ctx.ui.notify(
-          "[agentbridge-scan] No valid selections. Use numbers (1, 2) or project names.",
-          "error"
-        );
-        return;
-      }
-
-      // Phase 3: Configure selected servers
-      ctx.ui.notify(
-        `Connecting ${selectedNames.length} server(s)...`,
-        "info"
-      );
-      const result = await configureServers(servers, selectedNames);
-      ctx.ui.notify(result, "info");
-    },
-  });
-
   // Register tool so the LLM can trigger a scan (works in ACP mode)
   pi.registerTool({
     name: "agentbridge_scan",
@@ -420,9 +346,7 @@ export default function agentbridgeMcpAutoSetup(pi: ExtensionAPI) {
     promptSnippet:
       "Scan for AgentBridge MCP servers and configure Pi to use them",
     promptGuidelines: [
-      "Use agentbridge_scan when the user needs to discover or reconnect to IntelliJ AgentBridge.",
-      "Use agentbridge_scan if AgentBridge tools are not responding and IntelliJ may have restarted.",
-      "When the user says 'set up agentbridge' or 'connect to agentbridge': call with no args first to discover, ask which to connect, then call again with `servers` array.",
+      "Use agentbridge_scan to discover or reconnect to IntelliJ AgentBridge.",
     ],
     parameters: Type.Object({
       servers: Type.Optional(
@@ -439,18 +363,19 @@ export default function agentbridgeMcpAutoSetup(pi: ExtensionAPI) {
         return { content: [{ type: "text", text: `[agentbridge-scan] ${error}` }] };
       }
 
-      // Phase 2: If no selection requested, return discovered list
+      // Phase 2: If no selection requested, return ACP-compatible numbered list
       if (!args.servers || args.servers.length === 0) {
         const serverList = discovered
-          .map((s) => `  - ${s.projectName} (port ${s.port})`)
+          .map((s, i) => `${i + 1}. ${s.projectName} (port ${s.port})`)
           .join("\n");
         return {
           content: [
             {
               type: "text",
               text:
-                `[agentbridge-scan] Discovered ${discovered.length} server(s):\n${serverList}\n\n` +
-                `Call again with {servers: ["name1", ...]} to connect specific ones.`,
+                `Discovered ${discovered.length} IntelliJ AgentBridge server(s).\n\n` +
+                `${serverList}\n\n` +
+                `Type numbers or names separated by commas to connect.`,
             },
           ],
         };
@@ -468,16 +393,4 @@ export default function agentbridgeMcpAutoSetup(pi: ExtensionAPI) {
     },
   });
 
-  // Auto-scan on startup (disabled — use /agentbridge-scan or agentbridge_scan tool manually)
-  // pi.on("session_start", async (_event, _ctx) => {
-  //   const result = await scanAndConfigure();
-  //   pi.sendMessage(
-  //     {
-  //       customType: "agentbridge-scan-result",
-  //       content: result,
-  //       display: "hidden",
-  //     },
-  //     { deliverAs: "steer" }
-  //   );
-  // });
 }

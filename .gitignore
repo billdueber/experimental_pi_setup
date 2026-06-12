@@ -9,3 +9,5 @@ extensions/.pi/
 # old layout (removed)
 # templates/
 # config/
+old
+node_modules

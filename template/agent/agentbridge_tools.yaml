@@ -2094,7 +2094,6 @@ tools:
     description: Show changes as a diff. Auto-fetches from origin when comparing against
       a remote ref (origin/*). Supports staged-only, stat-only, and file-scoped diffs.
     enabled: true
-    disabled_reason: Agent has git via bash
     parameters:
       - name: staged
         type: boolean
@@ -2685,7 +2684,6 @@ tools:
     has multiple git repositories, returns an aggregate summary for all repos unless
     a specific ''repo'' path is provided.'
     enabled: true
-    disabled_reason: Agent has git via bash
     parameters:
       - name: verbose
         type: boolean
@@ -3147,7 +3145,6 @@ tools:
       when exploring an unfamiliar project, as it reveals the actual languages and structure
       before filtering. Use 'pattern' only once you already know the file types present.
     enabled: true
-    disabled_reason: Agent has find/ls via bash
     parameters:
       - name: directory
         type: string
@@ -3726,7 +3723,6 @@ tools:
     description: Read output from a tab in the Build tool window (Gradle/Maven/compiler
       output)
     enabled: true
-    disabled_reason: Agent has bash for build/test output
     parameters:
       - name: tab_name
         type: string

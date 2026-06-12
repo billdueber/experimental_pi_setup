@@ -10,27 +10,53 @@
     "backoffMs": 1000
   },
   "packages": [
-    "@the-forge-flow/ultra-compress-pi",
-    "@mrclrchtr/supi-extras",
     "pi-boomerang",
-    "pi-qq",
+    "${IS_ACP}pi-qq",
     "pi-subagents",
-    "@pi-vault/pi-usage",
+    "pi-model-sysprompt-appendix",
+    "${IS_ACP}@mrclrchtr/supi-extras",
+    "${IS_ACP}@pi-vault/pi-usage",
     "@mrclrchtr/supi-context",
-    "@juicesharp/rpiv-ask-user-question",
+    "${IS_ACP}@juicesharp/rpiv-ask-user-question",
+    "${IS_ACP}@narumitw/pi-statusline",
+    "@the-forge-flow/ultra-compress-pi",
     "gentle-engram",
-    "@aliou/pi-guardrails",
-    "@narumitw/pi-statusline",
     "@sting8k/pi-vcc",
     "context-mode",
+    "@aliou/pi-guardrails",
     "pi-mcp-adapter",
-    "@luxusai/pi-hindsight",
-    "@vectorize-io/hindsight-all"
+    "pi-acp",
+    "pi-agent-browser-native"
   ],
   "extensions": [
-    "@aliou/pi-guardrails",
-    "@luxusai/pi-hindsight"
+    "@aliou/pi-guardrails"
   ],
+  "gentle_pi": {
+    "sdd_flow": {
+      "mode": "hybrid",
+      "artifact_store": "engram"
+    },
+    "copilot_phase_models": {
+        "explore": "copilot/gpt-5-mini",
+        "spec": "copilot/gpt-5.4-mini",
+        "apply": "copilot/gpt-5.3-codex",
+        "verify": "copilot/gpt-5-mini"
+    },
+    "phase_models": {
+      "explore": "openrouter/deepseek/deepseek-v4-flash",
+      "spec": "openrouter/deepseek/deepseek-v4-flash",
+      "apply": "openrouter/xiaomi/mimo-v2.5",
+      "verify": "openrouter/google/gemini-2.5-flash-lite"
+    }
+  },
+  "model_parameters": {
+    "openrouter/poolside/laguna-m.1:free": {
+      "reasoning": {
+        "effort": "high"
+      },
+      "include_reasoning": true
+    }
+  },
   "guardrails": {
     "pathAccess": {
       "mode": "ask",

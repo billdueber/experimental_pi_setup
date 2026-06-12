@@ -137,7 +137,8 @@ fi
 # jq
 if ! command -v jq &>/dev/null; then
   warn "jq not found."
-  MISSING_BREW+=(jq)
+  warn "needed for configuration/installation. Installing with brew now"
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install jq
 else
   ok "jq $(jq --version 2>&1)"
 fi
@@ -185,7 +186,8 @@ fi
 # yq (YAML processor, companion to jq)
 if ! command -v yq &>/dev/null; then
   warn "yq not found."
-  MISSING_BREW+=(yq)
+  warn "needed for configuration/installation. Installing with brew now"
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install yq
 else
   ok "yq $(yq --version 2>&1)"
 fi
@@ -244,11 +246,18 @@ fi
 
 log "Installing required packages..."
 
-PACKAGES_FILE="$TEMPLATE_DIR/packages"
-if [[ ! -f "$PACKAGES_FILE" ]]; then
-  fail "Package list not found: $PACKAGES_FILE"
+PACKAGES_YAML="$TEMPLATE_DIR/packages.yaml"
+if [[ ! -f "$PACKAGES_YAML" ]]; then
+  fail "Package list not found: $PACKAGES_YAML"
 fi
-mapfile -t PACKAGES < <(grep -v '^\s*#' "$PACKAGES_FILE" | grep -v '^\s*$')
+
+# yq is a required prerequisite (checked at top of script).
+# Extract names of all entries where enabled == true.
+mapfile -t PACKAGES < <(yq eval '.[] | select(.enabled == true) | .name' "$PACKAGES_YAML" 2>/dev/null)
+
+if [[ ${#PACKAGES[@]} -eq 0 ]]; then
+  fail "No enabled packages found in $PACKAGES_YAML"
+fi
 
 # If --uninstall was requested, do only uninstall of the PACKAGES and exit.
 if [[ "${UNINSTALL}" == "true" ]]; then
@@ -300,6 +309,77 @@ for pkg in "${PACKAGES[@]}"; do
     fi
   fi
 done
+
+# =========================================================================
+# ADD PACKAGES TO SETTINGS FILE settings.json
+#
+# The following code will add packages to template/agent/settings.json
+# Use `yq` to read template/agent/packages.yaml and add enabled packages to settings.json
+# "packages" array.
+# Those that are listed as tui-only will be added with the syntax
+#    "${IS_ACP}<package name>"
+#
+# Note that that's the literal string "${IS_ACP}" (i.e., don't expand the environment
+# variable, actually put nine characters `${IS_ACP}` in the settings.json).
+#
+# After running this script, the "packages" array in settings.json will contain entries like:
+#    "package-name"
+#    "${IS_ACP}tui-only-package"
+#
+# In acp.json (used to configure intellij), we set IS_ACP to "!", so this
+# expands to "!package-name", which tells pi to exclude it from ACP sessions.
+#
+# See https://pi.dev/docs/latest/settings#resources which states,
+#   Arrays support glob patterns and exclusions.
+#   Use !pattern to exclude. Use +path to force-include an exact path
+#   and -path to force-exclude an exact path.
+# ===========================================================================
+
+log "Building packages array in template/settings.json from packages.yaml..."
+
+TEMPLATE_SETTINGS="$TEMPLATE_DIR/settings.json"
+
+if [[ "$DRY_RUN" == "true" ]]; then
+  log "[dry-run] Would replace packages array in $TEMPLATE_SETTINGS"
+else
+  # yq and jq are required prerequisites. Parse packages.yaml to generate
+  # the packages array: enabled packages get their name; tui-only packages
+  # get the literal string "${IS_ACP}<name>" so Pi excludes them in ACP mode.
+  PACKAGES_JSON=$(yq eval -o=json '.' "$PACKAGES_YAML" 2>/dev/null | jq -c '.[]' 2>/dev/null)
+
+  if [[ -z "$PACKAGES_JSON" ]]; then
+    warn "Failed to parse $PACKAGES_YAML"
+  else
+    BUILD='['
+    FIRST=true
+    while read -r entry; do
+      name=$(echo "$entry" | jq -r '.name // empty')
+      enabled=$(echo "$entry" | jq -r '.enabled // false')
+      tui=$(echo "$entry" | jq -r '."tui-only" // false')
+
+      [[ "$enabled" != "true" || -z "$name" ]] && continue
+
+      if [[ "$FIRST" == "true" ]]; then
+        FIRST=false
+      else
+        BUILD+=","
+      fi
+
+      if [[ "$tui" == "true" ]]; then
+        BUILD+='"${IS_ACP}'"$name"'"'
+      else
+        BUILD+='"'$name'"'
+      fi
+    done < <(echo "$PACKAGES_JSON")
+    BUILD+=']'
+
+    # Replace the packages array in the template settings.json,
+    # preserving all other keys. Use temp file + atomic rename.
+    jq --argjson pkgs "$BUILD" '.packages = $pkgs' "$TEMPLATE_SETTINGS" > "$TEMPLATE_SETTINGS.tmp" 2>/dev/null && \
+      mv "$TEMPLATE_SETTINGS.tmp" "$TEMPLATE_SETTINGS"
+    ok "Replaced packages array in $TEMPLATE_SETTINGS"
+  fi
+fi
 
 # ===========================================================================
 # Support tools for pi-agent-browser-native
@@ -410,53 +490,50 @@ fi
 ## ACP Configuration
 ## Intellij Docs at https://www.jetbrains.com/help/ai-assistant/acp.html
 ## ============================================================================
-#
-#ACP_NPM_PACKAGES=(
-#  @agents-js/acp-host
-#  @agents-js/agui-types
-#  @agents-js/cli
-#)
-#log "Installing ACP npm packages..."
-#if [[ "$DRY_RUN" == "true" ]]; then
-#  log "[dry-run] Would install ACP npm packages: ${ACP_NPM_PACKAGES[*]}"
-#else
-#  for pkg in "${ACP_NPM_PACKAGES[@]}"; do
-#    if npm list -g --depth=0 "$pkg" &>/dev/null; then
-#      ok "ACP package: $pkg (already installed)"
-#    else
-#      log "Installing ACP package: $pkg..."
-#      if npm install -g "$pkg" 2>/dev/null; then
-#        ok "Installed $pkg"
-#      else
-#        warn "Failed to install $pkg. ACP functionality may be limited."
-#      fi
-#    fi
-#  done
-#fi
-#
-#INTELLIJ_ACP_FILE="$HOME/.jetbrains/acp.json"
-#INTELLIJ_ACP_TEMPLATE="$TEMPLATE_DIR/acp_intellij.json"
-#
-#log "Configuring ACP servers in $INTELLIJ_ACP_FILE"
-#if [[ "$DRY_RUN" == "true" ]]; then
-#  log "[dry-run] Would configure ACP servers in $INTELLIJ_ACP_FILE"
-#else
-#  mkdir -p "$(dirname "$INTELLIJ_ACP_FILE")"
-#  if [[ -f "$INTELLIJ_ACP_FILE" ]]; then
-#    # Merge new servers while preserving existing config
-#    if jq -e '.' "$INTELLIJ_ACP_TEMPLATE" >/dev/null 2>&1; then
-#      jq -s '.[0] * .[1]' "$INTELLIJ_ACP_FILE" "$INTELLIJ_ACP_TEMPLATE" > "$INTELLIJ_ACP_FILE.tmp" \
-#        && mv "$INTELLIJ_ACP_FILE.tmp" "$INTELLIJ_ACP_FILE"
-#      ok "Merged ACP servers into $INTELLIJ_ACP_FILE"
-#    else
-#      warn "Template acp_intellij.json is invalid JSON, skipping merge"
-#    fi
-#  else
-#    cp "$TEMPLATE_DIR/acp_intellij.json" "$ACP_INTELLIJ_CONFIG_FILE"
-#    ok "ACP servers configured in $ACP_INTELLIJ_CONFIG_FILE"
-#  fi
-#fi
-#
+
+log "Installing adjacent config files from routing table..."
+
+ROUTING_FILE="$SETUP_DIR/template/other_config_files/routing.yaml"
+
+if [[ -f "$ROUTING_FILE" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would read routing file $ROUTING_FILE"
+  else
+    # yq is a required prerequisite (checked at top of script).
+    # Extract each entry as a single line of JSON to avoid
+    # IFS field-splitting issues with shell-special chars.
+    yq eval -o=json '.' "$ROUTING_FILE" 2>/dev/null | jq -c '.[]' | while read -r entry; do
+      name=$(echo "$entry" | jq -r '.name // empty')
+      dest=$(echo "$entry" | jq -r '.destination // empty')
+      purpose=$(echo "$entry" | jq -r '.purpose // empty')
+
+      [[ -z "$name" || -z "$dest" ]] && continue
+
+      src="$SETUP_DIR/template/other_config_files/$name"
+      if [[ ! -f "$src" ]]; then
+        warn "Source config file not found: $src"
+        continue
+      fi
+
+      # Expand ~ to home directory
+      dest_expanded="${dest/#\~/$HOME}"
+      mkdir -p "$dest_expanded"
+
+      if cp "$src" "$dest_expanded/"; then
+        if [[ -n "$purpose" ]]; then
+          ok "Config: $name -> $dest_expanded/ ($purpose)"
+        else
+          ok "Config: $name -> $dest_expanded/"
+        fi
+      else
+        warn "Failed to copy $name to $dest_expanded/"
+      fi
+    done
+  fi
+else
+  warn "Routing file not found: $ROUTING_FILE"
+fi
+
 
 # ============================================================================
 # Secrets Management

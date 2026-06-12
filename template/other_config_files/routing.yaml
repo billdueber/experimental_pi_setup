@@ -1,0 +1,8 @@
+---
+name: routing
+description: place config files that don't belong in ~/.pi where they belong
+---
+
+- name: acp.json
+  purpose: Configure pi as an ACP server within intellij with special env vars
+  destination: ~/.jetbrains/

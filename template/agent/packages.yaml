@@ -1,0 +1,116 @@
+# Pi packages — machine-readable metadata.
+# Generated from template/agent/packages.
+# tui-only: packages whose primary interface is a slash command or TUI chrome.
+#   These are unusable in ACP mode.
+# explanation: only included for non-tui-only packages where there might be
+#   reason to believe they are TUI-only but extenuating circumstances apply.
+
+- name: pi-boomerang
+  description: Token-efficient autonomous task execution with context collapse
+  url: https://www.npmjs.com/package/pi-boomerang
+  tui-only: false
+  enabled: true
+
+- name: pi-qq
+  description: Ask side questions in pi without polluting the main transcript
+  url: https://www.npmjs.com/package/pi-qq
+  tui-only: true
+  explanation: Registers /qq command and alt+q keyboard shortcut only. No tools, no before_agent_start hooks.
+  enabled: true
+
+- name: pi-subagents
+  description: Pi extension for delegating tasks to subagents with chains, parallel execution, and TUI clarification
+  url: https://www.npmjs.com/package/pi-subagents
+  tui-only: false
+  explanation: Has TUI clarification feature and uses setStatus for footer status, but core subagent delegation registers tools that work in ACP. Template AGENTS.md references /subagent routing. setStatus silently no-ops outside TUI.
+  enabled: true
+
+- name: pi-model-sysprompt-appendix
+  description: Append model-specific content to Pi system prompt before Project Context
+  url: https://www.npmjs.com/package/pi-model-sysprompt-appendix
+  tui-only: false
+  enabled: true
+
+- name: "@mrclrchtr/supi-extras"
+  description: SuPi extras — command aliases, skill shorthand, tab spinner, /supi-stash prompt stash with TUI overlay, and other small utilities
+  url: https://www.npmjs.com/package/@mrclrchtr/supi-extras
+  tui-only: true
+  explanation: Registers /exit, /clear, /e commands; alt+s, alt+c shortcuts; ui.custom overlays; setEditorText; setFooter for model/effort colors. Predominantly TUI chrome and command plumbing.
+  enabled: true
+
+- name: "@pi-vault/pi-usage"
+  description: Pi extension that displays aggregated usage statistics across all sessions
+  url: https://www.npmjs.com/package/@pi-vault/pi-usage
+  tui-only: true
+  explanation: Registers a slash command + uses notify(). No tools registered. Could be adapted to register a tool but currently TUI-only.
+  enabled: true
+
+- name: "@mrclrchtr/supi-context"
+  description: SuPi Context extension — detailed context usage report via /supi-context command
+  url: https://www.npmjs.com/package/@mrclrchtr/supi-context
+  tui-only: false
+  explanation: Has /supi-context command (TUI-only) but also fires before_agent_start injection that provides context usage guidance automatically. The injection works in ACP; the command is a convenience for manual trigger.
+  enabled: true
+
+- name: "@juicesharp/rpiv-ask-user-question"
+  description: A structured questionnaire the model can put to you with typed options instead of free-form replies
+  url: https://www.npmjs.com/package/@juicesharp/rpiv-ask-user-question
+  tui-only: true
+  explanation: Registers ask-user-question tool that relies on TUI interactivity and assumes it can manipulate text in the terminal; it doesn't work via ACP
+  enabled: true
+
+- name: "@narumitw/pi-statusline"
+  description: Pi extension that replaces the footer with an information-rich statusline
+  url: https://www.npmjs.com/package/@narumitw/pi-statusline
+  tui-only: true
+  explanation: Replaces the footer via setFooter(). Purely visual TUI chrome. Has no tools, no before_agent_start hooks.
+  enabled: true
+
+- name: "@the-forge-flow/ultra-compress-pi"
+  description: PI extension for token-efficient prose — level-based runtime output compression and markdown file compression
+  url: https://www.npmjs.com/package/@the-forge-flow/ultra-compress-pi
+  tui-only: false
+  explanation: Has a slash command for preset management (TUI-only) but registers before_agent_start compression guidance injection that works in ACP. The command is supplemental to the core injection.
+  enabled: true
+
+- name: gentle-engram
+  description: Persistent memory for Pi agents — one local-or-cloud brain shared across sessions, compactions, and MCP agents
+  url: https://www.npmjs.com/package/gentle-engram
+  tui-only: false
+  enabled: true
+
+- name: "@sting8k/pi-vcc"
+  description: Algorithmic conversation compactor for pi — transcript-preserving structured summaries, no LLM calls
+  url: https://www.npmjs.com/package/@sting8k/pi-vcc
+  tui-only: false
+  enabled: true
+
+- name: context-mode
+  description: MCP plugin that saves 98% of your context window. Sandboxed code execution, FTS5 knowledge base, and intent-driven search
+  url: https://www.npmjs.com/package/context-mode
+  tui-only: false
+  enabled: true
+
+- name: "@aliou/pi-guardrails"
+  description: Safety checks for Pi — protects secrets, restricts file access, confirms dangerous shell commands
+  url: https://www.npmjs.com/package/@aliou/pi-guardrails
+  tui-only: false
+  enabled: true
+
+- name: pi-mcp-adapter
+  description: MCP (Model Context Protocol) adapter extension for Pi coding agent
+  url: https://www.npmjs.com/package/pi-mcp-adapter
+  tui-only: false
+  enabled: true
+
+- name: pi-acp
+  description: ACP adapter for pi coding agent
+  url: https://www.npmjs.com/package/pi-acp
+  tui-only: false
+  enabled: true
+
+- name: pi-agent-browser-native
+  description: Pi extension that exposes agent-browser as a native tool for browser automation
+  url: https://www.npmjs.com/package/pi-agent-browser-native
+  tui-only: false
+  enabled: true

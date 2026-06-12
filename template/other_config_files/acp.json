@@ -1,0 +1,12 @@
+{
+  "default_mcp_settings": {},
+  "agent_servers": {
+    "pi": {
+      "command": "npx",
+      "args": ["-y", "pi-acp"],
+      "env": {
+        "IS_ACP": "!"
+      }
+    }
+  }
+}

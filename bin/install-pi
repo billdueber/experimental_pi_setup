@@ -115,6 +115,24 @@ ok "pi CLI $PI_VER"
     fi
   fi
 
+# ============================================================================
+# Necessary NPM Tools
+# ============================================================================
+
+AUXILIARY_NPM_TOOLS=(yaml)
+log "Installing auxiliary npm tools: ${AUXILIARY_NPM_TOOLS[*]}..."
+for tool in "${AUXILIARY_NPM_TOOLS[@]}"; do
+  if ! npm list -g "$tool" --depth 0 &>/dev/null; then
+    warn "$tool not found. Installing with npm..."
+    if [[ "$DRY_RUN" == "false" ]]; then
+      npm install -g "$tool" 2>/dev/null || warn "Failed to install $tool with npm. You may need to install it manually."
+    else
+      log "[dry-run] Would install $tool with npm"
+    fi
+  fi
+  ok "$tool $(npm list -g "$tool" --depth 0 --json | jq -r '.dependencies["'"$tool"'"].version' 2>/dev/null)"
+done
+
 
 # gh CLI
 if ! command -v gh &>/dev/null; then

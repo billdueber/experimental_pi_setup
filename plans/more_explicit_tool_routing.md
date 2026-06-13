@@ -1,12 +1,31 @@
-# More explicit tool routing
+# Tool routing: task, purpose, intent
 
-Investigate more explicit tool routing based on intent,
-collision resolution, and token optimization.
+Investigate explicit tool routing organized around what the agent is
+trying to accomplish: task (what the user asked for), purpose (why the
+agent is acting right now), and intent (what specific operation it's
+about to perform). Each layer constrains the one below it. Routing
+happens at the intent-to-tool boundary, but the layers above provide
+the context that makes routing decisions correct.
+
+## The three layers
+
+| Layer | Question | Example | Primary consumer |
+|-------|----------|---------|-----------------|
+| Task | What did the user ask for? | "Fix the login timeout bug" | Human |
+| Purpose | Why is the agent acting now? | explore_codebase, find_root_cause, execute_edit, verify_safety | Agent reasoning |
+| Intent | What operation is the agent performing? | "Find all callers of authenticate()", "Parse the error log", "Replace this method body" | Routing system |
+
+The task constrains which purposes are relevant. The purpose guides
+which intents to pursue and in what order. The intent selects the tool.
+
+This document defines all three layers and their routing rules.
 
 ## How to save research
 
-Research artifacts go into plans/more_explicit_tool_routing.yaml
-as agent-readable yaml.
+Research artifacts go into `plans/tool_routing/`. Create whatever
+intermediary and final documents are needed to capture the research
+and recommendations. Format, tone, and length are at the discretion
+of the researching agent.
 
 ## Tools in scope
 
@@ -28,47 +47,165 @@ unless noted.
   ctx_ledger, ctx_preload, ctx_fill, ctx_expand, ctx_pack, ctx_plan,
   ctx_control, ctx_compile, ctx_agent, ctx_share, ctx_task, ctx_handoff,
   ctx_workflow, ctx_index (lean-ctx version).
-- pi-rtk-optimizer: silently rewrites bash tool output at the terminal
-  layer. Transparent to routing -- the agent never chooses "use rtk."
-  See "Note on rtk-optimizer" below.
-- bash / read / edit / write: native pi tools.
+- pi-rtk-optimizer: silently rewrites bash/build output. Transparent
+  to routing -- the agent never chooses "use rtk."
+- bash / read / edit / write / shell: native pi tools.
 - subagent (pi-subagents), mem_* (engram), agent_browser.
 
 ## What already exists
 
-Before doing any research, understand the baseline:
-
 - **agentbridge-router** (template/agent/extensions/agentbridge-router/):
-  Already implements single-tool routing. The agent calls
-  `agentbridge({tool:"find_references", args:"{...}"})` and the router
-  forwards to the correct IntelliJ project via HTTP JSON-RPC. This
-  replaced 44 separate MCP tool definitions with 1 tool (~800 B vs ~10 KB).
+  Single-tool routing. Agent calls `agentbridge({tool:"...", args:"..."})`
+  and the router forwards to the correct IntelliJ project. Replaced 44
+  separate MCP tool definitions with 1 tool (~800 B vs ~10 KB).
 - **routing-hooks** (template/agent/extensions/routing-hooks/):
   Blocks bash grep/find/cat/head/tail/ls/curl/ps/du and steers toward
-  ctx_execute or agentbridge. Enforces read-before-edit. Gates AGENTS.md edits.
-- **tool_routing.md** (plans/tool_routing.md): Comprehensive priority
-  tables for every task category. This is the implementation reference.
-  The research plan below extends it, not replaces it.
+  ctx_execute or agentbridge. Enforces read-before-edit.
+- **tool_routing.md** (plans/tool_routing.md): Existing priority tables
+  and collision resolution. This document extends it, not replaces it.
 
 ## Note on rtk-optimizer
 
 pi-rtk-optimizer silently rewrites build/test output at the terminal
-layer before the agent sees it. It is transparent to routing decisions --
-the agent never needs to choose "use rtk" vs "use something else."
+layer before the agent sees it. It is transparent to routing decisions.
+However: `build_project` (agentbridge) and `ctx_execute("npm run build")`
+produce DIFFERENT output shapes (structured error objects vs compiler
+stdout). This is a collision that routing rules must resolve.
 
-However: `build_project` (agentbridge, returns IDE diagnostics processed
-by rtk) and `ctx_execute("npm run build")` (raw terminal output, also
-processed by rtk) produce DIFFERENT output shapes. The IDE version
-returns structured error objects; the raw version returns compiler
-stdout. This is not an rtk concern -- it's a collision between
-agentbridge build tools and ctx_execute/bash build commands. The
-collision table addresses this.
+---
+
+## Layer 1: Task taxonomy
+
+Canonical task types. When the agent receives a user request, it should
+classify it into one of these types. Each type implies a default purpose
+chain -- the sequence of purposes the agent should pursue.
+
+| # | Task type | Description | Example user requests | Default purpose chain |
+|---|-----------|-------------|----------------------|-----------------------|
+| T1 | bug_fix | Something is broken; find why and fix it | "Login times out after 30s", "NullPointer on profile page" | explore_codebase -> find_root_cause -> plan_changes -> execute_edit -> verify_safety |
+| T2 | feature_impl | Build something new | "Add OAuth login flow", "Create an export-to-CSV button" | gather_context -> plan_changes -> execute_edit -> verify_safety |
+| T3 | refactor | Change structure without changing behavior | "Split this 800-line module", "Rename PaymentService to BillingService" | explore_codebase -> plan_changes -> execute_edit -> verify_safety |
+| T4 | code_review | Evaluate existing code for quality, safety, correctness | "Review this PR", "Audit auth for security issues" | explore_codebase -> evaluate_quality -> produce_report |
+| T5 | research | Answer a question or investigate without editing | "How does the caching layer work?", "Which modules depend on UserService?" | explore_codebase -> produce_report |
+| T6 | config_change | Modify configuration or environment | "Update the ESLint config", "Add a new GitHub Actions workflow" | gather_context -> plan_changes -> execute_edit -> verify_safety |
+| T7 | debug_test | Investigate a failing test or CI failure | "Why is CI red?", "Fix the flaky payment test" | gather_context -> find_root_cause -> plan_changes -> execute_edit -> verify_safety |
+| T8 | delegate | Subdivide work across subagents | "Review all 12 auth files", "Generate docs for every module" | gather_context -> delegate_work -> collect_results |
+
+The purpose chain is a default, not a straitjacket. The agent may skip
+or insert purposes as the situation demands. But having the default
+chain means the agent starts with a path, not from zero.
+
+## Layer 2: Purpose taxonomy
+
+Purposes are why the agent is acting. Each purpose maps to a
+recommended tool chain -- the sequence of intents and tools best suited
+to that purpose. The agent selects a purpose, then follows the chain.
+
+| # | Purpose | Goal | Recommended tool chain |
+|---|---------|------|----------------------|
+| P1 | explore_codebase | Build a mental model of the relevant code | ctx_overview -> ctx_callgraph/agentbridge(get_type_hierarchy) -> targeted agentbridge(find_references) -> ctx_execute_file (analyze key files without context pollution) |
+| P2 | find_root_cause | Identify why something is broken | agentbridge(get_compilation_errors) -> agentbridge(find_references, around the error site) -> ctx_execute_file (parse logs) -> ctx_grep (trace error propagation) |
+| P3 | gather_context | Collect information needed before acting | mem_context -> ctx_session(action:"load") -> agentbridge(get_project_info) -> ctx_search (indexed docs) |
+| P4 | plan_changes | Determine what edits are needed and in what order | agentbridge(find_references, for all affected symbols) -> agentbridge(get_call_hierarchy) -> ctx_graph(action:"impact") |
+| P5 | execute_edit | Apply planned changes to the codebase | agentbridge(refactor/rename, extract_method) or agentbridge(edit_text) -> agentbridge(optimize_imports) -> agentbridge(format_code). Fallback: read+edit chain for files outside IDE reach. |
+| P6 | verify_safety | Confirm changes compile, pass tests, don't break anything | agentbridge(get_compilation_errors) -> agentbridge(run_tests) -> agentbridge(get_coverage, if applicable). Fallback: ctx_execute("npm run build/test"). |
+| P7 | evaluate_quality | Assess code for correctness, style, security | agentbridge(get_compilation_errors) -> agentbridge(get_problems) -> ctx_review -> ctx_smells |
+| P8 | produce_report | Synthesize findings into a human-readable result | ctx_execute (aggregate data) -> Write/edit (draft report). No specific tool chain; agent discretion. |
+| P9 | process_data | Transform, filter, or analyze structured output | ctx_execute+jq/yq (for JSON/YAML) -> ctx_execute_file (for large files) -> ctx_search (for indexed content). Never bash for output > 20 lines. |
+| P10 | search_knowledge | Find information in memory or knowledge bases | ctx_search (session-indexed content) -> mem_search (cross-session engram) -> ctx_knowledge (structured project facts) -> ctx_fetch_and_index (external docs, if needed) |
+| P11 | delegate_work | Subdivide work across subagents | subagent(agent:"worker", task:"...") or subagent(chain:[...]). Parallel for independent work; chain for sequential dependencies. |
+| P12 | store_knowledge | Persist findings for future sessions | mem_save (structured observations: decisions, bugs, patterns) -> ctx_index (searchable content chunks) -> ctx_knowledge (typed project facts) |
+
+## Layer 3: Intent collision table
+
+When the agent has settled on a purpose and knows what operation it
+needs, this table resolves which tool to use. Organized by purpose
+category, not by tool name.
+
+### explore_codebase intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 1 | Find all usages of a symbol | agentbridge/find_references vs ctx_grep vs bash rg | AB if connected + file indexed. ctx_grep for text patterns that aren't symbols. bash rg last resort. | P1, P2, P4 |
+| 2 | Go to symbol definition | agentbridge/go_to_definition vs agentbridge/search_symbols vs ctx_grep | go_to_definition when you have file+line. search_symbols for name only. ctx_grep for non-symbol text. | P1, P2 |
+| 3 | Understand class/interface hierarchy | agentbridge/get_type_hierarchy vs agentbridge/get_class_outline vs ctx_call{ctx_symbol} | get_type_hierarchy for inheritance. get_class_outline for method listing. ctx_symbol for cross-repo or when AB unavailable. | P1, P4 |
+| 4 | Understand call relationships | agentbridge/get_call_hierarchy vs ctx_call{ctx_callgraph} vs ctx_grep | AB for IDE-quality caller/callee. ctx_callgraph for project-wide call graphs. ctx_grep for text-level patterns. | P1, P2, P4 |
+| 5 | Get symbol documentation | agentbridge/get_documentation vs ctx_search (indexed docs) | AB for source-level docstrings. ctx_search for external docs or when AB unavailable. | P1, P3 |
+| 6 | Understand project architecture | agentbridge/get_project_info vs ctx_call{ctx_architecture} vs ctx_call{ctx_overview} | ctx_overview for task-scoped project map (first). ctx_architecture for dependency graphs (second). AB get_project_info for IDE metadata (supplemental). | P1, P3 |
+| 7 | Find related files | agentbridge/find_references vs ctx_call{ctx_graph, action:"related"} vs ctx_grep | AB for semantic references. ctx_graph for structural connections (imports, calls). ctx_grep for text co-occurrence. | P1, P4 |
+
+### execute_edit intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 8 | Rename a symbol | agentbridge/refactor(rename) vs agentbridge/edit_text vs ctx_edit vs bash sed -i | AB refactor for cross-reference rename. edit_text/ctx_edit for local find-replace. sed never for source files. | P5 |
+| 9 | Move a file/class | agentbridge/move_file vs agentbridge/refactor(move) vs bash mv | AB move_file for ref-aware move. AB refactor(move) for class moves across packages. bash mv for non-source files only. | P5 |
+| 10 | Extract method | agentbridge/refactor(extract_method) vs manual edit | AB refactor. Manual edit only if AB unavailable. | P5 |
+| 11 | Fix imports | agentbridge/optimize_imports vs agentbridge/apply_quickfix vs manual edit | optimize_imports for bulk import fixes. apply_quickfix for specific inspection-based fixes. Manual only if AB unavailable. | P5 |
+| 12 | Format code | agentbridge/format_code vs agentbridge/optimize_imports vs ctx_edit | format_code for IDE-style formatting. optimize_imports for import-only. ctx_edit for non-IDE files. | P5 |
+| 13 | Replace method body | agentbridge/replace_symbol_body vs agentbridge/edit_text vs read+edit | replace_symbol_body for exact body swap. edit_text for surgical find-replace. read+edit for files AB can't reach. | P5 |
+| 14 | Insert code relative to symbol | agentbridge/insert_before_symbol vs agentbridge/insert_after_symbol vs read+edit | AB insert tools for position-relative insertion. read+edit when AB unavailable or for non-symbol positions. | P5 |
+
+### File operation intents (all purposes)
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 15 | Read file contents | read vs ctx_read vs ctx_execute_file vs agentbridge/get_file_outline | read for exact content (edit target). ctx_read for cached reads. ctx_execute_file for analysis without raw bytes (P1, P2). get_file_outline for structure overview. | All |
+| 16 | List project files | ctx_ls vs ctx_find vs agentbridge/find_file vs bash fd | ctx_ls for directory listing. ctx_find for glob patterns. AB find_file for IDE-aware search. bash fd for complex filters inside ctx_execute. | P1, P3, P4 |
+| 17 | Search file contents | ctx_grep vs agentbridge/search_symbols vs bash rg | ctx_grep for text search (primary). AB search_symbols for symbol names only. bash rg inside ctx_execute for complex regex pipelines. | P1, P2, P4 |
+| 18 | Edit a file | edit vs ctx_edit vs agentbridge/edit_text vs agentbridge/apply_action | edit for exact text replacement (primary). ctx_edit when read unavailable. AB edit_text for IDE-integrated edits. AB apply_action for IDE quickfixes. | P5 |
+| 19 | Write a new file | write vs ctx_edit(create=true) vs manual | write for new files (primary). ctx_edit create as fallback. | P5, P8 |
+
+### Build and diagnostics intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 20 | Check compilation errors | agentbridge/get_compilation_errors vs agentbridge/get_problems vs agentbridge/get_highlights | get_compilation_errors for build errors. get_problems for broader issues. get_highlights for inline warnings. Use get_compilation_errors first. | P2, P6, P7 |
+| 21 | Run build | agentbridge/build_project vs ctx_execute("npm run build") vs bash make | AB build_project for IDE-integrated build with structured diagnostics. ctx_execute for sandboxed raw output. AB preferred when connected. Both go through rtk-optimizer but produce different output shapes. | P6 |
+| 22 | Run tests | agentbridge/run_tests vs ctx_execute("npm test") vs bash pytest | AB run_tests for IDE test runner with structured output. ctx_execute for sandboxed output. AB preferred when connected. | P6 |
+| 23 | Get test coverage | agentbridge/get_coverage vs ctx_execute("npm run coverage") | AB for IDE-integrated coverage. ctx_execute for raw coverage reports. | P6 |
+| 24 | Fix an error | agentbridge/apply_quickfix vs agentbridge/apply_action vs manual read+edit | apply_quickfix for inspection-based fixes. apply_action for intention actions. Manual for errors AB doesn't recognize. | P5 |
+
+### process_data intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 25 | Parse JSON file | ctx_execute+jq vs read+manual vs bash jq | ctx_execute+jq always. read+manual parse for tiny files (<50 lines). bash jq never (raw output in context). | P9 |
+| 26 | Parse YAML file | ctx_execute+yq vs read+manual vs bash yq | ctx_execute+yq always. read+manual parse for tiny files. bash yq never. | P9 |
+| 27 | Process large command output | ctx_execute vs ctx_execute_file vs bash | ctx_execute for new commands. ctx_execute_file for existing files. bash never for output > 20 lines. | P9 |
+| 28 | Fetch web content | ctx_fetch_and_index vs agent_browser vs bash curl | ctx_fetch_and_index for docs/APIs (auto-indexed, cached). agent_browser for JS-rendered pages or interaction. bash curl never. | P3, P9 |
+
+### search_knowledge intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 29 | Search indexed knowledge | ctx_search vs mem_search vs ctx_call{ctx_knowledge} | ctx_search for session-indexed content. mem_search for cross-session persistent memory. ctx_knowledge for structured project facts. | P10 |
+| 30 | Store knowledge | ctx_index vs mem_save vs ctx_call{ctx_knowledge} | ctx_index for searchable content chunks. mem_save for structured observations. ctx_knowledge for typed project facts. | P12 |
+| 31 | Get project context | ctx_call{ctx_overview} vs ctx_call{ctx_session, action:"load"} vs mem_context | ctx_overview for task-scoped project map. ctx_session for cross-session CCP memory. mem_context for recent engram observations. | P3, P10 |
+| 32 | Understand code graph | ctx_call{ctx_graph} vs agentbridge/get_type_hierarchy vs agentbridge/get_call_hierarchy | ctx_graph for project-wide structural analysis. AB type_hierarchy for inheritance. AB call_hierarchy for callers/callees. Complementary, not competing. | P1, P4 |
+
+### Project metadata intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 33 | Get project info | agentbridge/get_project_info vs agentbridge/get_project_modules vs agentbridge/get_project_dependencies vs ctx_call{ctx_architecture} | AB get_project_info for basic metadata. get_project_modules for module structure. get_project_dependencies for dep graph. ctx_architecture for dependency analysis. | P3 |
+| 34 | Get IDE state | agentbridge/get_active_file vs agentbridge/get_open_editors vs agentbridge/get_indexing_status | Only AB can provide IDE state. No alternatives. | P3 |
+| 35 | Get available actions | agentbridge/get_available_actions vs agentbridge/get_action_options vs agentbridge/get_highlights | get_available_actions for all actions at a position. get_action_options for radio/checkbox options. get_highlights for inline diagnostics. | P2, P4 |
+
+### External data intents
+
+| # | Intent | Candidates | Tiebreaker | Serves purpose |
+|---|--------|-----------|------------|---------------|
+| 36 | Access GitHub/GitLab/Jira | ctx_call{ctx_provider} vs ctx_fetch_and_index vs agent_browser | ctx_provider for registered provider queries. ctx_fetch_and_index for public URLs. agent_browser for authenticated/interactive access. | P3, P10 |
+| 37 | Browse live web | agent_browser vs ctx_fetch_and_index | agent_browser for JS-rendered pages, clicking, filling forms. ctx_fetch_and_index for static docs/APIs. | P3, P10 |
+
+---
 
 ## Research starting points
 
-External references to investigate. For each: clone, read routing logic,
-extract actionable patterns. Skip anything requiring infrastructure not
-in this stack (training, fine-tuning, external scoring services).
+External references. For each: clone, read routing logic, extract
+actionable patterns. Skip anything requiring infrastructure not in
+this stack (training, fine-tuning, external scoring services).
 
 | Source | URL | Type | What to extract |
 |--------|-----|------|-----------------|
@@ -77,240 +214,75 @@ in this stack (training, fine-tuning, external scoring services).
 | Tool Forge paper | https://arxiv.org/html/2605.28000v1 | Paper + TS repo | Intent-scoped tool resolution, catalog routing |
 | Tool Forge code | https://github.com/nextmoca/tool-forge | TypeScript implementation | MCP router, how they achieve 99.49% context reduction |
 | pi-tool-router | https://github.com/jessenguyen22/pi-tool-router | Pi extension | Configurable strategies, pattern-matching routing rules |
+| SWE-bench / CodePlan | (search for task decomposition in coding agents) | Papers | Task-to-subtask decomposition, purpose recognition |
 | tool_routing.md | plans/tool_routing.md | Local | Existing priority tables, collision resolution |
 
-**Fetch order**: local files first (already available), then repos via
-clone to /tmp, then papers via ctx_fetch_and_index.
-
 **Validation**: For each external repo, verify it exists before treating
-it as authoritative. If 404 or empty, discard and proceed without it.
-Do not invent content from missing references.
-
-## Collision table
-
-This is the core work. For every pair (or triple) of tools that could
-serve the same intent, name the collision and prescribe a tiebreaker.
-
-The table is organized by **task category**, not by tool name. Each
-row is one collision. The tiebreaker column describes the decision
-criteria, not a mechanical switch.
-
-### Code navigation and understanding
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 1 | Find all usages of a symbol | `agentbridge/find_references` vs `ctx_grep` vs `bash rg` | AB if IntelliJ connected and file is indexed. ctx_grep for text patterns that aren't symbols (comments, strings). bash rg last resort. |
-| 2 | Go to symbol definition | `agentbridge/go_to_definition` vs `agentbridge/search_symbols` vs `ctx_grep` | go_to_definition when you have exact file+line. search_symbols when you have name only. ctx_grep for non-symbol text. |
-| 3 | Understand class/interface hierarchy | `agentbridge/get_type_hierarchy` vs `agentbridge/get_class_outline` vs `ctx_call{ctx_symbol}` vs `ctx_execute_file` | get_type_hierarchy for inheritance chains. get_class_outline for method listing. ctx_symbol for cross-repo or when AB unavailable. ctx_execute_file for quick AST parse. |
-| 4 | Understand call relationships | `agentbridge/get_call_hierarchy` vs `ctx_call{ctx_callgraph}` vs `ctx_grep` | AB for IDE-quality caller/callee. ctx_callgraph for project-wide call graphs. ctx_grep for text-level pattern matching. |
-| 5 | Get symbol documentation | `agentbridge/get_documentation` vs `ctx_search` (indexed docs) | AB for source-level docstrings. ctx_search for external docs or when AB unavailable. |
-| 6 | Understand project architecture | `agentbridge/get_project_info` vs `ctx_call{ctx_architecture}` vs `ctx_call{ctx_overview}` | AB for IDE project metadata. ctx_architecture for dependency graphs. ctx_overview for task-scoped project maps. Use all three for full picture. |
-| 7 | Find related files | `agentbridge/find_references` vs `ctx_call{ctx_graph, action:"related"}` vs `ctx_grep` | AB for semantic references. ctx_graph for structural connections (imports, calls). ctx_grep for text co-occurrence. |
-
-### Code editing and refactoring
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 8 | Rename a symbol | `agentbridge/refactor(rename)` vs `agentbridge/edit_text` vs `ctx_edit` vs `bash sed -i` | AB refactor for cross-reference rename. edit_text/ctx_edit for local find-replace. sed never for source files. |
-| 9 | Move a file/class | `agentbridge/move_file` vs `agentbridge/refactor(move)` vs `bash mv` | AB move_file for ref-aware move. AB refactor(move) for class moves across packages. bash mv for non-source files only. |
-| 10 | Extract method | `agentbridge/refactor(extract_method)` vs manual edit | AB refactor. Manual edit only if AB unavailable. |
-| 11 | Fix imports | `agentbridge/optimize_imports` vs `agentbridge/apply_quickfix` vs manual edit | optimize_imports for bulk import fixes. apply_quickfix for specific inspection-based fixes. Manual only if AB unavailable. |
-| 12 | Format code | `agentbridge/format_code` vs `agentbridge/optimize_imports` vs `ctx_edit` | format_code for IDE-style formatting. optimize_imports for import-only. ctx_edit for non-IDE files. |
-| 13 | Replace method body | `agentbridge/replace_symbol_body` vs `agentbridge/edit_text` vs `read` + `edit` | replace_symbol_body for exact body swap. edit_text for surgical find-replace. read+edit for files AB can't reach. |
-| 14 | Insert code relative to symbol | `agentbridge/insert_before_symbol` vs `agentbridge/insert_after_symbol` vs `read` + `edit` | AB insert tools for position-relative insertion. read+edit when AB unavailable or for non-symbol positions. |
-
-### File operations
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 15 | Read file contents | `read` vs `ctx_read` vs `ctx_execute_file` vs `agentbridge/get_file_outline` | read for exact content (edit target). ctx_read for cached reads. ctx_execute_file for analysis without raw bytes. get_file_outline for structure overview. |
-| 16 | List project files | `ctx_ls` vs `ctx_find` vs `agentbridge/find_file` vs `bash fd` | ctx_ls for directory listing. ctx_find for glob patterns. AB find_file for IDE-aware search with source roots. bash fd for complex filters inside ctx_execute. |
-| 17 | Search file contents | `ctx_grep` vs `agentbridge/search_symbols` vs `bash rg` | ctx_grep for text search (primary). AB search_symbols for symbol names only. bash rg inside ctx_execute for complex regex pipelines. |
-| 18 | Edit a file | `edit` vs `ctx_edit` vs `agentbridge/edit_text` vs `agentbridge/apply_action` | edit for exact text replacement (primary). ctx_edit when read tool unavailable. AB edit_text for IDE-integrated edits. AB apply_action for IDE quickfixes. |
-
-### Build and diagnostics
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 19 | Check compilation errors | `agentbridge/get_compilation_errors` vs `agentbridge/get_problems` vs `agentbridge/get_highlights` | get_compilation_errors for build errors. get_problems for broader issues. get_highlights for inline warnings. Use get_compilation_errors first. |
-| 20 | Run build | `agentbridge/build_project` vs `ctx_execute("npm run build")` vs `bash make` | AB build_project for IDE-integrated build with structured diagnostics. ctx_execute for sandboxed raw output. AB preferred when connected. |
-| 21 | Run tests | `agentbridge/run_tests` vs `ctx_execute("npm test")` vs `bash pytest` | AB run_tests for IDE test runner with structured output. ctx_execute for sandboxed output. AB preferred when connected. |
-| 22 | Get test coverage | `agentbridge/get_coverage` vs `ctx_execute("npm run coverage")` | AB for IDE-integrated coverage. ctx_execute for raw coverage reports. |
-| 23 | Fix an error | `agentbridge/apply_quickfix` vs `agentbridge/apply_action` vs manual read+edit | apply_quickfix for inspection-based fixes. apply_action for intention actions. Manual for errors AB doesn't recognize. |
-
-### Data processing
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 24 | Parse JSON file | `ctx_execute` + `jq` vs `read` + manual parse vs `bash jq` | ctx_execute+jq always. read+parse for tiny files (<50 lines). bash jq never (raw output in context). |
-| 25 | Parse YAML file | `ctx_execute` + `yq` vs `read` + manual parse vs `bash yq` | ctx_execute+yq always. read+parse for tiny files. bash yq never. |
-| 26 | Process large command output | `ctx_execute` vs `ctx_execute_file` vs `bash` | ctx_execute for new commands. ctx_execute_file for existing files. bash never for output > 20 lines. |
-| 27 | Fetch web content | `ctx_fetch_and_index` vs `agent_browser` vs `bash curl` | ctx_fetch_and_index for docs/APIs (auto-indexed, cached). agent_browser for JS-rendered pages or interaction. bash curl never. |
-
-### Knowledge and memory
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 28 | Search indexed knowledge | `ctx_search` vs `mem_search` vs `ctx_call{ctx_knowledge}` | ctx_search for session-indexed content. mem_search for cross-session persistent memory. ctx_knowledge for structured project facts. |
-| 29 | Store knowledge | `ctx_index` vs `mem_save` vs `ctx_call{ctx_knowledge}` | ctx_index for searchable content chunks. mem_save for structured observations. ctx_knowledge for typed project facts. |
-| 30 | Get project context | `ctx_call{ctx_overview}` vs `ctx_call{ctx_session, action:"load"}` vs `mem_context` | ctx_overview for task-scoped project map. ctx_session for cross-session CCP memory. mem_context for recent engram observations. |
-| 31 | Understand code graph | `ctx_call{ctx_graph}` vs `agentbridge/get_type_hierarchy` vs `agentbridge/get_call_hierarchy` | ctx_graph for project-wide structural analysis. AB type_hierarchy for inheritance. AB call_hierarchy for callers/callees. Complementary, not competing. |
-
-### Project metadata
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 32 | Get project info | `agentbridge/get_project_info` vs `agentbridge/get_project_modules` vs `agentbridge/get_project_dependencies` vs `ctx_call{ctx_architecture}` | AB get_project_info for basic metadata. get_project_modules for module structure. get_project_dependencies for dep graph. ctx_architecture for dependency analysis. |
-| 33 | Get IDE state | `agentbridge/get_active_file` vs `agentbridge/get_open_editors` vs `agentbridge/get_indexing_status` | Only AB can provide IDE state. No alternatives. |
-| 34 | Get available actions | `agentbridge/get_available_actions` vs `agentbridge/get_action_options` vs `agentbridge/get_highlights` | get_available_actions for all actions at a position. get_action_options for radio/checkbox options. get_highlights for inline diagnostics. |
-
-### External data
-
-| # | Intent | Candidates | Tiebreaker |
-|---|--------|-----------|------------|
-| 35 | Access GitHub/GitLab/Jira | `ctx_call{ctx_provider}` vs `ctx_fetch_and_index` vs `agent_browser` | ctx_provider for registered provider queries. ctx_fetch_and_index for public URLs. agent_browser for authenticated/interactive access. |
-| 36 | Browse live web | `agent_browser` vs `ctx_fetch_and_index` | agent_browser for JS-rendered pages, clicking, filling forms. ctx_fetch_and_index for static docs/APIs. |
+it as authoritative. If 404 or empty, discard and proceed. Do not invent
+content from missing references.
 
 ---
 
-## Appendix 1: Suggested AGENTS.md text
-
-The text below is from another agent's suggestion. It is NOT authoritative.
-Evaluate against the collision table and tool_routing.md before adopting.
-
-```
-# Pi Routing & Token Optimization Guidelines
-
-You are running inside a highly optimized environment equipped with
-IntelliJ integration, structural context minimization, and evaluation
-checkpoints. Adhere strictly to this hierarchy to save execution tokens
-and eliminate hallucination.
-
-## 1. IDE Operations (Priority 1)
-- For ALL file writes, structural edits, and navigation loops inside
-  the codebase, bypass standard terminal bash commands.
-- Use the following IntelliJ native endpoints: replace_symbol_body,
-  apply_quickfix, find_implementations, go_to_declaration.
-
-## 2. File Ingestion & State History
-- If you need structural layout overviews of large directories,
-  prioritize lean-ctx graph queries to pull historical cross-session
-  mappings cheaply.
-- Do NOT use standard cat or broad read_file loops on deep objects.
-  Let context-mode execute structural sandbox caching first.
-
-## 3. Large Build Diagnostics
-- When launching heavy tasks (build_project, get_coverage), the output
-  is cleaned automatically by RTK at the terminal layer.
-- If errors persist, send the output string to context-mode via
-  ctx_execute_file to index the error stack trace into your active
-  session database instead of printing massive logs to the immediate
-  message text.
-```
-
-**Problems with this text**:
-- Section 1 overstates agentbridge priority. agentbridge is not always
-  best for "ALL file writes" -- `read` + `edit` is cheaper for simple
-  text changes that don't need semantic awareness.
-- Section 2 correctly identifies lean-ctx but doesn't explain when
-  to use it vs ctx_search vs agentbridge.
-- Section 3 is correct but narrow. Doesn't address non-build diagnostics.
-- Missing: memory routing, subagent delegation, web content, data processing.
-
----
-
-## Appendix B: Research Plan
+## Research plan
 
 ### Goal
 
-Extend the existing tool_routing.md collision resolution with:
-1. Empirically-grounded routing patterns from external implementations.
-2. Expanded collision coverage (36 intents, up from ~10 in the original plan).
-3. Measurable success criteria.
-4. lean-ctx integration as a first-class routing target.
-
-**NOT a goal**: Build a new routing system. The agentbridge-router
-extension, routing-hooks, and tool_routing.md already implement routing.
-This research refines and extends them.
-
-### Deliverables
-
-1. `plans/more_explicit_tool_routing.yaml` -- machine-readable routing
-   rules with collision resolutions from the table above, plus patterns
-   extracted from external repos.
-2. `plans/more_explicit_tool_routing_priority.md` -- prose priority
-   hierarchy for AGENTS.md, incorporating lean-ctx and collision
-   resolution guidance.
-
-### Note on rtk-optimizer
-
-pi-rtk-optimizer is transparent to routing. No routing rules are
-emitted for it. However, collisions #20 and #21 (build/test) produce
-different output shapes depending on whether agentbridge or ctx_execute
-is used. The routing rules must account for this.
+Design task/purpose/intent-based tool routing. The three layers defined
+above are the target architecture. Research validates, refines, and
+implements them.
 
 ### Step 1: Fetch and index external sources
 
-Do this before any ctx_search calls. You cannot search what isn't indexed.
-
-For each source, if the fetch returns 404 or non-relevant content,
-discard and proceed without it. Do not stall on dead links.
+Do this before any ctx_search calls.
 
 ```
 ctx_fetch_and_index(url="https://arxiv.org/html/2602.17046v1", source="arxiv-itr")
 ctx_fetch_and_index(url="https://arxiv.org/html/2605.28000v1", source="arxiv-tool-forge")
 ```
 
-For repos: verify existence, then clone to /tmp and read routing logic.
+For repos: verify existence, clone to /tmp, read routing logic.
 
 ```
-# pi-tool-router (pi extension, 2 stars, pattern-matching routing)
-# Verified: exists as of 2026-06-12
 git clone https://github.com/jessenguyen22/pi-tool-router /tmp/pi-tool-router 2>/dev/null
-# Read: src/ directory for routing logic, docs/ for strategy definitions
-
-# ITR (Python, budget-aware tool retrieval)
 git clone https://github.com/uriafranko/ITR /tmp/itr 2>/dev/null
-# Read: scoring logic, confidence-gated fallback implementation
-
-# Tool Forge (TypeScript, MCP router, intent-scoped resolution)
 git clone https://github.com/nextmoca/tool-forge /tmp/tool-forge 2>/dev/null
-# Read: Router implementation, how they achieve 99.49% context reduction
 ```
 
-If any clone fails (404, empty repo), discard that source and proceed.
+If any clone fails (404, empty repo), discard that source.
 
-### Step 2: Extract actionable patterns
+### Step 2: Extract patterns from external implementations
 
-After Step 1. For each source, look for patterns we can adapt.
-Ignore anything requiring infrastructure not in this stack.
+For each source, extract patterns we can adapt. Focus on:
+- How they model task/purpose/intent (or equivalents)
+- How they select tools based on purpose
+- How they chain tools for multi-step purposes
+- Confidence-gated fallback mechanisms
 
-**From ITR (arxiv-2602 + repo)**:
+Search queries for each source:
+
+**ITR (budget-aware tool retrieval)**:
 ```
 ctx_search(queries=[
   "confidence-gated fallback tool selection",
   "budget-aware retrieval scoring",
   "tool relevance scoring implementation",
-  "safety overlay always-on tools"
+  "safety overlay always-on tools",
+  "task decomposition or purpose recognition"
 ], source="arxiv-itr")
 ```
-Look for: How they score tool relevance for a given context.
-How they implement confidence thresholds. How they handle the
-"always-on safety overlay" (tools that must always be available).
 
-**From Tool Forge (arxiv-2605 + repo)**:
+**Tool Forge (intent-scoped MCP routing)**:
 ```
 ctx_search(queries=[
   "intent-scoped resolution router",
   "catalog routing compact records",
   "MCP tool context reduction",
-  "tool capsule routing metadata"
+  "purpose or task driven tool selection",
+  "tool chain or multi-step routing"
 ], source="arxiv-tool-forge")
 ```
-Look for: How they route over catalog records instead of full schemas.
-How they achieve 99.49% context reduction. MCP integration patterns.
 
-**From pi-tool-router**:
+**pi-tool-router (pattern-matching routing)**:
 ```
 ctx_search(queries=[
   "routing strategy priority cost capability",
@@ -319,160 +291,130 @@ ctx_search(queries=[
   "fallback chain implementation"
 ], source="pi-tool-router-repo")
 ```
-Look for: How they define routing rules in config. How pattern matching
-works. How fallback chains are implemented. What "strategies" mean
-in practice.
 
-**Record**: Only concrete patterns that can be adapted to our stack.
-For each pattern, note: (a) what it does, (b) how it could apply to
-our collision table, (c) what infrastructure it needs.
+**Record**: Only concrete patterns that can be adapted. For each:
+(a) what it does, (b) how it applies to our three-layer model,
+(c) what infrastructure it needs.
 
-### Step 3: Validate and expand collision table
+### Step 3: Task decomposition research (primary)
 
-The collision table above (36 rows) is the starting point. During
-research:
+The core question: when the agent sees a user request, how does it
+decompose the request into purposes? This is the gap the current
+system doesn't address.
 
-1. **Validate existing rows**: Do the external repos suggest different
-   tiebreakers? Are there collisions we missed?
-2. **Add rows**: If research reveals new collision categories (e.g.,
-   lean-ctx vs agentbridge for architecture understanding), add them.
-3. **Remove rows**: If a collision turns out to be illusory (the tools
-   serve genuinely different purposes, not the same intent), remove it.
+**3a. Audit current behavior**
 
-### Step 4: Write routing rules
+Run the 8 task types (T1-T8) against the agent. For each:
+- What purposes did the agent pursue?
+- In what order?
+- Did any purpose go unrecognized (the agent performed the work but
+  never "knew" it was in, say, explore_codebase mode)?
+- What tools did the agent choose for each purpose?
+- Did purpose context influence tool selection or did the agent pick
+  tools mechanically?
 
-Two formats, two files.
+**3b. Map common purpose sequences**
 
-#### 4a. Machine-readable (for potential hook/skill expansion)
+From the audit data, produce a frequency table:
 
-Each rule maps an intent to a tool with conditions:
+| Task type | Common purpose sequences | Frequency | Tool selection quality |
+|-----------|------------------------|-----------|----------------------|
+| bug_fix | explore -> find_root_cause -> plan -> execute -> verify | 80% | Mixed (AB vs ctx_execute) |
+| bug_fix | execute -> verify -> find_root_cause (backwards) | 15% | Poor (editing before understanding) |
+| ... | ... | ... | ... |
 
-```yaml
-- id: "find-symbol-usages"
-  intent: "find all usages of a symbol"
-  primary: agentbridge/find_references
-  when: "ab_available and symbol is a known identifier"
-  fallback: ctx_grep
-  fallback_when: "ab_unavailable or symbol is a text pattern, not identifier"
-  terminal: bash/rg  # last resort, no further chain
-  collision: 1  # references collision table row
+**3c. Identify purpose-detection signals**
 
-- id: "parse-json"
-  intent: "process JSON data"
-  primary: ctx_execute+jq
-  when: "always"
-  fallback: read+manual
-  fallback_when: "file < 50 lines and simple structure"
-  terminal: null  # no further fallback
-  collision: 24
-```
+What signals does the agent emit that reveal its current purpose?
+- Tool selection patterns (using ctx_overview suggests explore_codebase)
+- Natural language ("let me understand how this works")
+- Sequence position (first action after receiving a task is likely explore_codebase or gather_context)
+- Error responses ("that didn't work, let me check the logs" suggests find_root_cause)
 
-Every rule must have:
-- Exactly one primary tool
-- At most one fallback
-- At most one terminal (marked "no further fallback")
-- A reference to the collision table row
+Extract a signal-to-purpose mapping. This is the detection layer that
+sits between the agent and the routing system.
 
-No unbounded fallback chains.
+**3d. Validate purpose chains**
 
-#### 4b. Prose (for AGENTS.md)
+For each purpose chain defined in Layer 2 above:
+- Does the chain match what agents naturally do?
+- Do any chains have missing steps (e.g., verify_safety after execute_edit but no intermediate compile check)?
+- Do any chains include unnecessary steps?
 
-Priority hierarchy with collision resolution in plain language.
-Target: principles, not tables. The collision table is reference
-material; the AGENTS.md text is behavioral guidance.
+Adjust the purpose chains based on observed behavior.
 
-### Step 5: Write deliverables
+### Step 4: Validate and expand the collision table
 
-#### 5a. plans/more_explicit_tool_routing.yaml
+The 37 rows above are the starting point. During research:
 
-```yaml
-tool_inventory:
-  agentbridge:
-    count: 40
-    source: template/agent/agentbridge_tools.yaml
-    categories: [symbol_nav, file_structure, diagnostics, edits, build_test, ide_state, git, metadata]
-  context_mode:
-    count: 11
-    tools: [ctx_execute, ctx_execute_file, ctx_index, ctx_search, ctx_fetch_and_index,
-            ctx_batch_execute, ctx_stats, ctx_doctor, ctx_purge, ctx_insight, ctx_upgrade]
-  lean_ctx:
-    count: 40+
-    categories: [arch, debug, memory, batch, agent, util]
-    note: "CLI-first, invoked via ctx_call or lean_ctx tool"
-  native:
-    tools: [bash, read, edit, write, shell]
-  other:
-    tools: [subagent, mem_*, agent_browser]
+1. **Add rows**: If research reveals new collision categories, add them.
+2. **Remove rows**: If a collision is illusory (tools serve genuinely
+   different purposes), remove it.
+3. **Verify tiebreakers**: Do external repos suggest different
+   tiebreakers? Do the tiebreakers hold up under testing?
+4. **Add "serves purpose" coverage**: Every intent should be reachable
+   from at least one purpose. If any intent is orphaned, either it's
+   unnecessary or a purpose is missing.
 
-routing_rules:
-  # From Step 4a
+### Step 5: Directive inventory and enforcement (condensed)
 
-collision_table:
-  # 36 rows from the table above, validated/expanded in Step 3
+The collision table tells us which tool to pick. This step tackles how
+to make the agent actually pick it. Five signal sources influence
+tool selection:
 
-patterns_from_research:
-  # Extracted from ITR, Tool Forge, pi-tool-router
-  # Each with: source, pattern, applicability, adaptation_notes
+1. **AGENTS.md text** -- routing principles in the system prompt
+2. **Hook steer messages** -- routing-hooks injects hints when it
+   blocks a bash command
+3. **Tool promptGuidelines** -- per-tool guidance registered by
+   extensions
+4. **Skill descriptions** -- trigger phrases in available_skills
+5. **Tool error messages** -- when a tool fails, its error suggests
+   alternatives
 
-hook_gaps:
-  # Intents where current hooks don't enforce routing
-  # Each with: intent, proposed_hook_action, priority
+Map current state, identify conflicts, measure token cost. The goal is
+not to audit every directive exhaustively -- it's to ensure the three
+layers are represented consistently across all signal sources. If
+AGENTS.md says "use agentbridge for symbols" and hooks say "use rg in
+ctx_execute for grep", there's a conflict that undermines intent-based
+routing.
 
-open_questions:
-  # Questions that survived research
-  # Each with: question, how_to_resolve
-```
+This section should be ~15% of total research effort, not the majority.
 
-#### 5b. plans/more_explicit_tool_routing_priority.md
+### Step 6: Propose implementation
 
-Prose AGENTS.md-ready text. Must:
-- Reference lean-ctx as a routing target
-- Include collision resolution for the top 10 most common collisions
-- Be under 2,000 bytes (target for AGENTS.md inclusion)
-- Not duplicate tool_routing.md content (reference it instead)
+Based on findings, propose how to implement the three-layer routing
+system. Options include:
+- AGENTS.md text (always-on principles)
+- Hooks (bash blocking and steer messages)
+- New extensions (purpose detection, tool chain injection)
+- Skills (contextual routing guidance triggered by task type)
 
-### Step 6: Evaluate existing implementations against findings
+Document what changes are needed to existing code and what new code
+is required.
 
-After research, assess whether the existing extensions need changes:
+### Step 7: Write findings and recommendations
 
-1. **routing-hooks**: Does the research suggest new bash patterns to
-   block? New steers to add? Current blocks: grep, find, cat, head,
-   tail, ls, curl, ps, du, mv, sed -i.
-2. **agentbridge-router**: Does the research suggest changes to the
-   routing logic? Error handling? Fallback behavior?
-3. **New extension needed?**: If the research reveals a routing pattern
-   that can't be implemented in AGENTS.md + existing hooks, document
-   the extension spec.
-4. **New skill needed?**: If collision resolution requires complex
-   decision logic that the LLM can't handle from AGENTS.md alone,
-   document the skill spec.
+Output goes into `plans/tool_routing/`. No prescribed format. The
+researching agent produces whatever documents best capture the
+findings and implementation recommendations.
 
-### Success metrics
+---
 
-These are measurable outcomes, not deliverable checkboxes.
+## Success metrics
+
+These measure whether routing improved, not just whether the agent
+followed rules.
 
 | Metric | Baseline | Target | How to measure |
 |--------|----------|--------|----------------|
-| Wrong tool calls per session | Unknown | < 2 | Manual review of 5 sessions before/after |
-| Agentbridge usage when available | Unknown | > 80% of eligible intents | Count agentbridge calls vs fallback calls in 5 sessions |
-| ctx_execute usage for data processing | Unknown | > 90% of JSON/YAML/log tasks | Count ctx_execute+jq/yq calls vs bash jq in 5 sessions |
+| Purpose-driven tool selection | Unknown | > 80% of tools match the purpose chain for the task | Manual review of 5 sessions |
+| Task completion rate | Unknown | No task abandoned due to wrong tool selection | Review 10 sessions for abandonments |
+| Context pollution from wrong tools | Unknown | < 5 raw bash reads with output > 100 lines | Count in 5 sessions |
+| Purpose chain compliance | Unknown | > 70% of tasks follow the expected purpose sequence | Manual review of 5 sessions |
+| Agentbridge usage when available | Unknown | > 80% of eligible intents | Count agentbridge vs fallback calls |
+| ctx_execute usage for data processing | Unknown | > 90% of JSON/YAML/log tasks | Count ctx_execute+jq/yq vs bash jq |
 | Always-on token footprint | ~9,900 B (tool_routing.md estimate) | < 3,000 B | get_context_usage after implementation |
-| Collision resolution accuracy | Unknown | > 90% correct tiebreaker | Manual review of 20 collision cases before/after |
-| Lean-ctx adoption | 0 (not currently routed to) | > 5 calls/session for code understanding tasks | Count ctx_call{ctx_*} calls in 5 sessions |
 
 **Measurement protocol**: Run 5 sessions with the same task mix
 (small feature, bug fix, code review, research, refactor) before
 and after implementing routing changes. Compare metrics.
-
-### Definition of done
-
-- Both output files exist with all sections populated
-- Every collision in the table has a routing rule in the yaml
-- External repos (ITR, Tool Forge, pi-tool-router) have been examined
-  and patterns extracted (or discarded with reason)
-- lean-ctx tools are in the tool inventory with routing rules
-- Success metrics defined with measurement protocol
-- rtk-optimizer disclaimer present and accurate
-- Existing extensions assessed for needed changes (Step 6)
-- Prose priority hierarchy is under 2,000 bytes
-- No references to infrastructure not present in this stack

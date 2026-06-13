@@ -1,0 +1,254 @@
+# Pi Experimental Setup — Agentic Project Overview
+# Machine-readable inventory of components and their interactions
+# Status as of: 2026-06-13
+
+project:
+  name: experimental_pi_setup
+  purpose: "Automated setup routine for pi.dev agent harness configuration and extensions"
+  root_marker: ".pi/"
+
+# ============== EXECUTABLES ==============
+executables:
+  - path: bin/install-pi
+    purpose: "Main orchestrator - installs pi CLI, packages, extensions, skills, config files"
+    mode: executable bash script
+    features:
+      - installs node, npm, pi CLI if missing
+      - installs MCP servers (context-mode, engram)
+      - installs 15 pi packages from packages.yaml
+      - copies template/agent/* to ~/.pi/agent/
+      - configures MCP servers in ~/.pi/agent/mcp.json
+      - handles GitHub Copilot authentication via gh CLI
+      - runs verification after install
+    interactions:
+      - template/agent/packages.yaml (reads enabled packages)
+      - template/agent/settings.json (copies to ~/.pi/agent/)
+      - template/agent/mcp.json (merges into ~/.pi/agent/mcp.json)
+      - template/other_config_files/routing.yaml (copies config files to destinations)
+
+  - path: bin/pi-repo-setup
+    purpose: "Per-repo initialization - creates .pi/agent/ directory structure in git repos"
+    mode: executable bash script
+    features:
+      - creates .pi/agent/{skills,extensions,agents}/ directories
+      - copies template mcp.json and creates blank settings.json
+      - creates .pi/.gitignore with secret patterns
+    interactions:
+      - template/agent/mcp.json (copies to .pi/mcp.json)
+
+  - path: bin/upgrade-pi
+    purpose: "Package upgrade and restart"
+    mode: executable bash script
+    status: INCOMPLETE - appears truncated/corrupted
+
+  - path: bin/verify-pi
+    purpose: "Post-install verification - checks prerequisites, packages, config, MCP servers"
+    mode: executable bash script
+    status: has syntax errors (incomplete MCP section, missing fi/fi closures)
+
+# ============== TEMPLATE CONFIGURATION ==============
+template:
+  agent:
+    - path: template/agent/settings.json
+      purpose: "Pi global settings - provider, model, packages, extensions, retry, compaction config"
+      interactions:
+        - mcp.json (context-mode server config)
+        - packages.yaml (package list, but installed via install-pi)
+
+    - path: template/agent/packages.yaml
+      purpose: "15 pi packages with metadata - enabled/disabled, tui-only flags"
+      packages_installed:
+        - pi-boomerang (autonomous execution)
+        - pi-qq (side questions)
+        - pi-subagents (delegation)
+        - pi-model-sysprompt-appendix (prompt injection)
+        - @mrclrchtr/supi-extras (UX enhancements)
+        - @juicesharp/rpiv-args (shell-like args in skills)
+        - @pi-vault/pi-usage (usage analytics)
+        - @mrclrchtr/supi-context (context diagnostics)
+        - @juicesharp/rpiv-ask-user-question (structured questions)
+        - @narumitw/pi-statusline (statusline replacement)
+        - @the-forge-flow/ultra-compress-pi (output compression)
+        - gentle-engram (persistent memory)
+        - @sting8k/pi-vcc (algorithmic compaction)
+        - context-mode (sandbox + FTS5 knowledge base)
+        - pi-mcp-adapter (MCP proxy)
+        - pi-acp (ACP adapter)
+        - pi-agent-browser-native (browser automation)
+        - pi-lean-ctx (context pruning)
+        - pi-rtk-optimizer (output compactor)
+        - @spences10/pi-confirm-destructive (destructive op guard)
+
+    - path: template/agent/mcp.json
+      purpose: "MCP server config - context-mode stdio server"
+      servers:
+        - context-mode:
+            type: stdio
+            lifecycle: eager
+            command: context-mode
+
+    - path: template/agent/agentbridge_tools.yaml
+      purpose: "AgentBridge tool registry - 40 enabled tools with descriptions"
+      note: "Referenced by scripts/tool_routing/tools.yaml for BM25S indexing"
+
+    - path: template/agent/AGENTS.md
+      purpose: "Agent behavioral rules - output, phases, tool routing, memory, safety"
+      features:
+        - Governed tool routing (3 layers: task/purpose/intent)
+        - 8 task types with default phase chains
+        - 6 work phases with tool allowlists
+        - tool routing priority (agentbridge > ctx_* > bash)
+        - memory save triggers (6-item checklist)
+        - subagent delegation rules
+        - safety rules (no secrets, confirm destructive ops)
+
+  other_config_files:
+    - path: template/other_config_files/routing.yaml
+      purpose: "Config file routing table - maps template files to destination paths"
+      destinations:
+        - acp.json -> ~/.jetbrains/
+        - pi-agent-browser-native-config.json -> ~/.pi/agent/extensions/
+        - model-sysprompt-appendix.json -> ~/.pi/agent/
+        - pi-vcc-config.json -> ~/.pi/agent/
+
+# ============== DOCUMENTATION ==============
+docs:
+  - path: docs/TODO.md
+    purpose: "Implementation backlog - ACP tool visibility, AgentBridge port scan"
+    status: ACTIVE
+
+  - path: docs/agentbridge-integration.md
+    purpose: "AgentBridge setup guide - prerequisites, configuration, tool categories, troubleshooting"
+    status: CURRENT
+
+  - path: docs/configuring_and_extending_pi.md
+    purpose: "Pi extension documentation - skills, extensions, commands, MCP servers, packages, subagents"
+    status: CURRENT
+
+  - path: docs/governed-routing-guide.md
+    purpose: "User guide for governed tool routing - phases, tool allowlists, steer messages"
+    status: CURRENT
+
+  - path: docs/packages_description_and_configuration.md
+    purpose: "Deep dive on all 15 packages - purpose, config, token cost, driver mechanism"
+    status: CURRENT
+
+  - path: docs/tool_routing_checkpoint_1.md
+    purpose: "Implementation checkpoint - governed routing v2 with 3-layer enforcement"
+    status: ARCHIVED - superseded by tool_routing.md findings
+
+# ============== PLANNING DOCUMENTS ==============
+plans:
+  - path: plans/tool_routing_checkpoint_1.md
+    purpose: "Completed implementation checkpoint for governed routing"
+    status: ARCHIVED - superseded by plans/tool_routing.md and docs/governed-routing-guide.md
+
+  - path: plans/tool_routing.md
+    purpose: "Master plan for task/purpose/intent-based tool routing"
+    status: ACTIVE - contains 3-layer architecture, 37-row collision table, research sources
+
+  - path: plans/tool_routing/findings.md
+    purpose: "Research findings - patterns from 9 external repos, implementation recommendations"
+    status: CURRENT - supports tool_routing.md
+
+  - path: plans/tool_routing/prefilter_spec.md
+    purpose: "BM25S pre-filter design spec - lexical routing for tool selection"
+    status: CURRENT - supports tool_routing.md
+
+  - path: plans/acp_question_plan.md
+    purpose: "ACP elicitation implementation plan"
+    status: ABANDONED - pi-acp does not support extension UI requests
+
+  - path: plans/acp_question_no_elicitation.md
+    purpose: "Simplified ACP questioning via prompt engineering"
+    status: CURRENT - alternative to abandoned plan
+
+  - path: plans/agentbridge_plan.yaml
+    purpose: "AgentBridge auto-discovery extension plan - port scanning, config writing"
+    status: CURRENT - implementation design
+
+  - path: plans/agentbridge_port_scan_plan.md
+    purpose: "Detailed port scan implementation - multi-project detection, IntelliJ loading"
+    status: CURRENT - detailed extension design
+
+  - path: plans/fix_agentbridge_scan.md
+    purpose: "Focused fix for agentbridge_scan - single project detection only"
+    status: CURRENT - simplified version of agentbridge_port_scan_plan.md
+
+# ============== SCRIPTS ==============
+scripts:
+  tool_routing:
+    - path: scripts/tool_routing/bm25s_query.py
+      purpose: "BM25S pre-filter implementation - queries tool registry, returns top-k matches"
+      dependencies:
+        - scripts/tool_routing/tools.yaml (tool registry with purposes)
+      status: WORKING
+
+    - path: scripts/tool_routing/tools.yaml
+      purpose: "AgentBridge tool registry for BM25S - 40 tools with phase mappings"
+      tools_by_phase:
+        explore_decide: 21 tools
+        implement: 14 tools
+        validate_evaluate: 8 tools
+        git: 2 tools
+
+# ============== ARCHITECTURAL PATTERNS ==============
+architecture:
+  three_layer_routing:
+    layer_1_task:
+      name: Task Classification
+      owns: "what kind of task this is, which phase chain leads"
+      source: "AGENTS.md task type table (8 types)"
+
+    layer_2_phase:
+      name: Phase Controller
+      owns: "current phase, next safe transition, missing preconditions"
+      phases: [explore, decide, implement, validate, evaluate, handoff, delegate, collect, archive]
+      source: "AGENTS.md phase definitions + routing-hooks phase detection"
+
+    layer_3_tool:
+      name: Tool Routing
+      owns: "execution surface for current step, fallback, permissions"
+      priority: "agentbridge > ctx_* > bash/read/edit/write"
+      source: "collision table (37 rows), BM25S pre-filter"
+
+  conflict_resolution:
+    order: [safety, phase, task_classification, tool_routing_priority]
+    safety_rule: "Stop when referent missing, permission blocked, assumptions unverified, destructive without confirmation"
+
+# ============== STATUS ASSESSMENT ==============
+status:
+  completed:
+    - governed_routing_implemented: "AGENTS.md and routing-hooks contain 3-layer enforcement"
+    - bash_blocking_active: "routing-hooks blocks grep/find/cat/head/tail/ls/curl/ps/du/mv/sed"
+    - bm25s_prefilter_built: "scripts/tool_routing/tools.yaml indexed, bm25s_query.py working"
+    - agentbridge_integration_documented: "Full setup guide in docs/agentbridge-integration.md"
+
+  in_progress:
+    - acp_question_detection: "Simplified prompt-based approach in acp_question_no_elicitation.md"
+    - agentbridge_auto_setup: "Plan exists in agentbridge_plan.yaml, extension not implemented"
+
+  abandoned:
+    - acp_elicitation: "plans/acp_question_plan.md abandoned - pi-acp lacks extension UI support"
+
+  broken:
+    - bin/upgrade-pi: "Script appears truncated/incomplete"
+    - bin/verify-pi: "Script has syntax errors (missing fi closures)"
+
+# ============== KEY INTERACTIONS ==============
+interactions:
+  install_flow:
+    - bin/install-pi reads template/agent/packages.yaml
+    - bin/install-pi copies template/agent/settings.json to ~/.pi/agent/
+    - bin/install-pi merges template/agent/mcp.json into ~/.pi/agent/mcp.json
+    - bin/install-pi copies template/other_config_files/* via routing.yaml destinations
+
+  configuration_hierarchy:
+    - Global: ~/.pi/agent/settings.json, ~/.pi/agent/mcp.json
+    - Project: .pi/agent/settings.json, .pi/mcp.json, AGENTS.md
+    - Template: template/agent/* (source of truth for install-pi)
+
+  tool_routing_priority:
+    - agentbridge: "symbols, refs, refactors - 40 enabled tools"
+    - ctx_*: "sandbox execution, fetch/index/search, batch operations"
+    - bash/read/edit/write: "short commands, file mutations"

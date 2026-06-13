@@ -212,9 +212,12 @@ this stack (training, fine-tuning, external scoring services).
 | ITR paper | https://arxiv.org/html/2602.17046v1 | Paper + Python repo | Budget-aware tool retrieval, confidence-gated fallbacks |
 | ITR code | https://github.com/uriafranko/ITR | Python implementation | How they score tool relevance, fallback chain logic |
 | Tool Forge paper | https://arxiv.org/html/2605.28000v1 | Paper + TS repo | Intent-scoped tool resolution, catalog routing |
-| Tool Forge code | https://github.com/nextmoca/tool-forge | TypeScript implementation | MCP router, how they achieve 99.49% context reduction |
+| Tool Forge code | https://github.com/nextmoca/tool-forge | TypeScript implementation | MCP router, compact records, governance |
 | pi-tool-router | https://github.com/jessenguyen22/pi-tool-router | Pi extension | Configurable strategies, pattern-matching routing rules |
-| SWE-bench / CodePlan | (search for task decomposition in coding agents) | Papers | Task-to-subtask decomposition, purpose recognition |
+| governed-skill-tree | https://github.com/cbcraftlab/governed-skill-tree | Skill architecture | Authority boundaries, intake pipeline, input-side safety gates |
+| microresolve | https://github.com/gladius/microresolve | Rust/Python/Node library | Sub-millisecond intent classification, System-1 relay, online learning |
+| agent-tool-router | https://github.com/dalek-ai/agent-tool-router | Python SDK | Centroid retrieval, Markov-2 history rerank, 14K-trace training dataset |
+| lazy-tool | https://github.com/unabused-wichita77/lazy-tool | Go CLI | Local MCP tool discovery, search-before-invoke, prompt trimming |
 | tool_routing.md | plans/tool_routing.md | Local | Existing priority tables, collision resolution |
 
 **Validation**: For each external repo, verify it exists before treating
@@ -240,12 +243,17 @@ ctx_fetch_and_index(url="https://arxiv.org/html/2602.17046v1", source="arxiv-itr
 ctx_fetch_and_index(url="https://arxiv.org/html/2605.28000v1", source="arxiv-tool-forge")
 ```
 
-For repos: verify existence, clone to /tmp, read routing logic.
+For repos: verify existence, clone to raw_research/ at repo root, read routing logic.
 
 ```
-git clone https://github.com/jessenguyen22/pi-tool-router /tmp/pi-tool-router 2>/dev/null
-git clone https://github.com/uriafranko/ITR /tmp/itr 2>/dev/null
-git clone https://github.com/nextmoca/tool-forge /tmp/tool-forge 2>/dev/null
+mkdir -p raw_research
+git clone https://github.com/jessenguyen22/pi-tool-router raw_research/pi-tool-router 2>/dev/null
+git clone https://github.com/uriafranko/ITR raw_research/itr 2>/dev/null
+git clone https://github.com/nextmoca/tool-forge raw_research/tool-forge 2>/dev/null
+git clone https://github.com/cbcraftlab/governed-skill-tree raw_research/governed-skill-tree 2>/dev/null
+git clone https://github.com/gladius/microresolve raw_research/microresolve 2>/dev/null
+git clone https://github.com/dalek-ai/agent-tool-router raw_research/agent-tool-router 2>/dev/null
+git clone https://github.com/unabused-wichita77/lazy-tool raw_research/lazy-tool 2>/dev/null
 ```
 
 If any clone fails (404, empty repo), discard that source.
@@ -302,9 +310,12 @@ The core question: when the agent sees a user request, how does it
 decompose the request into purposes? This is the gap the current
 system doesn't address.
 
-**3a. Audit current behavior**
+**Note**: Experiments designed but not executed in this session.
+Produce experiment plans; do not run them.
 
-Run the 8 task types (T1-T8) against the agent. For each:
+**3a. Audit current behavior (design)**
+
+Design experiments for the 8 task types (T1-T8). For each:
 - What purposes did the agent pursue?
 - In what order?
 - Did any purpose go unrecognized (the agent performed the work but

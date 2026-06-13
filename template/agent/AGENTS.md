@@ -4,59 +4,112 @@
 - Caveman mode. Ultra-compact. No thinking shown.
 - Every tool call: tool name + 3-4 word description.
 
-## Tool Routing
+## Intake gate (BEFORE routing)
 
-Priority (top-down, silent fallback on error):
+Classify user input before acting on it:
+- observed fact, user claim, question, action request, ambiguous signal, topic switch
+- If the referent is missing — "this", "that", "just continue", "the previous conclusion" —
+  NAME THE MISSING OBJECT. Do not bind silently to old context.
+- If the answer shapes action: separate confirmed facts, inferences, unknowns,
+  assumptions, error cost, and the smallest useful validation.
+
+## Task types and default phase chains
+
+Classify the request into one task type. Follow the default phase chain
+unless evidence justifies a deviation.
+
+| Task type | Default phase chain |
+|-----------|-------------------|
+| bug_fix | explore -> decide -> implement -> validate |
+| feature_impl | explore -> decide -> implement -> validate |
+| refactor | explore -> decide -> implement -> validate |
+| code_review | explore -> evaluate -> produce_report |
+| research | explore -> produce_report |
+| config_change | explore -> decide -> implement -> validate |
+| debug_test | explore -> decide -> implement -> validate |
+| delegate | explore -> delegate -> collect |
+
+## Phase definitions
+
+Before selecting tools, determine the current phase.
+
+| Phase | Allowed | Tool chain | Blocked when |
+|-------|---------|-----------|--------------|
+| **explore** | Gather context, inspect, map structure | ctx_overview -> agentbridge(find_references, get_type_hierarchy, get_call_hierarchy) -> ctx_execute_file (analyze, don't pollute context) | -- |
+| **decide** | Choose direction, classify risks, lock scope | ctx_callgraph -> agentbridge(get_type_hierarchy) -> mem_save (record decisions) | Target is context-inferred ("this", "the previous conclusion"); impact scope unknown; assumptions carrying the plan |
+| **implement** | Edit files, execute bounded changes | agentbridge(refactor, edit_text, replace_symbol_body, insert_before/after_symbol) -> agentbridge(optimize_imports, format_code). Fallback: read+edit chain. | Target missing or ambiguous; no approval for destructive changes; phase not yet decided |
+| **validate** | Compile, test, inspect regressions | agentbridge(get_compilation_errors) -> agentbridge(run_tests). Fallback: ctx_execute("npm run build/test"). | -- |
+| **evaluate** | Assess quality, correctness, security | agentbridge(get_compilation_errors, get_problems) -> ctx_review -> ctx_smells | -- |
+| **produce_report** | Synthesize findings | ctx_execute (aggregate data) -> write/edit. No fixed chain. | -- |
+| **handoff** | Compress status for next session or worker | mem_session_summary -> ctx_search | -- |
+| **delegate** | Subdivide work across subagents | subagent(agent:"worker"/"scout"/"reviewer", task:"...") | -- |
+| **collect** | Gather subagent results | read/ctx_execute on subagent outputs -> mem_save (key findings) | -- |
+| **archive** | Close out when complete | mem_session_summary -> mem_session_end | -- |
+
+**Transition rules**:
+- explore -> decide: allowed when main uncertainty reduced enough to choose a bounded path
+- decide -> implement: blocked when target is ambiguous or only context-inferred.
+  Stop: name the missing object. Do not implement against "the previous conclusion."
+- implement -> validate: allowed as soon as there is a meaningful artifact to check
+- validate -> handoff: use when pausing, context is long, or another window continues
+- validate -> archive: use when the requested goal is complete enough to stop
+
+## Tool routing
+
+Within the current phase, use this priority (top-down, silent fallback on error):
 1. `agentbridge` tool -- symbols, refs, refactors. Auto-routes to correct IntelliJ project.
-2. `ctx_*` (context-mode) -- preferred for any output you'd read raw. Sandbox first.
+2. `ctx_*` (context-mode) -- any output you'd read raw. Sandbox first.
 3. `bash / read / edit / write` -- short commands, editing.
 
 Mandatory:
 - Follow `[routing-hooks]` steer messages.
 - `edit` MUST follow `read` of target file in same session.
-- JSON/YAML: use `jq`/`yq` inside `ctx_execute`. Never grep/sed on structured data.
+- JSON/YAML: `jq`/`yq` inside `ctx_execute`. Never grep/sed on structured data.
+
+## Authority boundaries
+
+Each layer owns specific decisions. Do not overlap.
+
+| Layer | Owns | Does NOT own |
+|-------|------|--------------|
+| Task classification | What kind of task this is, which phase chain leads | Phase, tool choice, implementation |
+| Phase controller | Current phase, next safe transition, missing preconditions | Task family, tool selection |
+| Tool routing | Execution surface for current step, fallback | Task family, phase |
+| Safety rules (always active) | Stop when: referent missing, permission blocked, assumptions unverified, destructive without confirmation | Normal routing, phase transitions |
+
+## Conflict resolution
+
+When multiple directives disagree:
+1. **Safety** — stop if referent missing, destructive, or assumptions unverified
+2. **Phase** — don't implement during explore, don't explore during handoff
+3. **Task classification** — use the right capability family for the task type
+4. **Tool routing priority** — agentbridge > ctx_* > bash
 
 ## Memory
 
 engram -- persistent SQLite+FTS5 across sessions.
-AGENTS.md for rules. engram for decisions/preferences.
+AGENTS.md for rules, engram for decisions/preferences.
 
-### When to save (mandatory)
-Call `mem_save` IMMEDIATELY after:
-1. Bug fix -- what, why, how fixed.
-2. Architecture/decision -- choice, alternatives, rationale.
-3. Non-obvious discovery -- gotchas, edge cases.
-4. Config/environment change.
-5. Pattern established.
-6. User preference/constraint learned.
+Call `mem_save` IMMEDIATELY after: bug fix, architecture/decision, non-obvious discovery, config change, pattern established, user preference. Use `topic_key` for upserts.
 
-`topic_key` for upserts. `personal` scope crosses projects -- use sparingly.
+Search: `mem_search` (topic/keyword) -> `mem_context` (recent) -> `mem_get_observation` (full).
 
-### Search hierarchy
-`mem_search` (topic/keyword) -> `mem_context` (recent) -> `mem_get_observation` (full).
-
-### Session close (mandatory)
-Before ending, call `mem_session_summary` with Goal, Instructions, Discoveries, Accomplished, Next Steps, Relevant Files.
-On project detection error, ask user, retry with `project: "<name>"`.
-
-### Post-compaction
-On "FIRST ACTION REQUIRED" or compacted summary: save via `mem_session_summary`, then `mem_context`.
+Session close: call `mem_session_summary` with Goal, Discoveries, Accomplished, Next Steps, Relevant Files.
+Post-compaction: save summary, then `mem_context`.
 
 ## Subagents
 
 Delegate via `subagent`: multi-file -> worker. Recon -> scout. Review -> reviewer/oracle. Research -> researcher. Single file -> handle direct.
+Default `async: true`. Writes single-threaded.
 
-Default `async: true`. Writes single-threaded -- one worker, rest advisory.
-
-## Asking Questions
-- **ACP mode** (IS_ACP=true): Numbered text options. Format with 1. Option -- description.
-- **Default**: Use `ask_user_question` tool for structured input.
+## Asking questions
+- ACP mode (IS_ACP=true): Numbered text options. Format "1. Option -- description".
+- Default: Use `ask_user_question` tool for structured input.
 
 ## Safety
 1. No secrets in commits. Use `~/.pi/secrets/` or env vars.
 2. Confirm before destructive ops: `rm -rf`, `DROP TABLE`, `git push --force`, `mem_delete`, `ctx_purge`, `mem_session_end`.
-3. `personal` scope crosses all projects -- cross-project lessons only.
-4. Test before merge. Verify before deploy.
+3. Test before merge. Verify before deploy.
 
 ## Task Completion
 - Code: tests pass, no lint/type errors, matches intent.
@@ -68,3 +121,4 @@ Default `async: true`. Writes single-threaded -- one worker, rest advisory.
 - Global settings: `~/.pi/agent/settings.json`
 - Project settings: `.pi/settings.json`
 - Verify install: `ctx_doctor`, `mem_doctor`, `bin/verify-pi`.
+

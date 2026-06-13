@@ -1,0 +1,12 @@
+{
+  "name": "agentbridge-router",
+  "version": "1.0.0",
+  "description": "Unified tool for AgentBridge MCP calls - single tool replaces 44 MCP tool definitions",
+  "main": "index.ts",
+  "dependencies": {
+    "yaml": "^2.4.0"
+  },
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}

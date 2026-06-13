@@ -9,29 +9,8 @@
     "maxRetries": 3,
     "backoffMs": 1000
   },
-  "packages": [
-    "pi-boomerang",
-    "${IS_ACP}pi-qq",
-    "pi-subagents",
-    "pi-model-sysprompt-appendix",
-    "${IS_ACP}@mrclrchtr/supi-extras",
-    "@juicesharp/rpiv-args",
-    "${IS_ACP}@pi-vault/pi-usage",
-    "@mrclrchtr/supi-context",
-    "${IS_ACP}@juicesharp/rpiv-ask-user-question",
-    "${IS_ACP}@narumitw/pi-statusline",
-    "@the-forge-flow/ultra-compress-pi",
-    "gentle-engram",
-    "@sting8k/pi-vcc",
-    "context-mode",
-    "@aliou/pi-guardrails",
-    "pi-mcp-adapter",
-    "pi-acp",
-    "pi-agent-browser-native"
-  ],
-  "extensions": [
-    "@aliou/pi-guardrails"
-  ],
+  "packages": [],
+  "extensions": [],
   "gentle_pi": {
     "sdd_flow": {
       "mode": "hybrid",
@@ -158,22 +137,6 @@
         "effort": "high"
       },
       "include_reasoning": true
-    }
-  },
-  "guardrails": {
-    "pathAccess": {
-      "mode": "ask",
-      "allowPaths": [
-        ".pi/",
-        ".mcp.json"
-      ]
-    },
-    "permissionGate": {
-      "autoDeny": [
-        "rm -rf /",
-        "mkfs",
-        "dd if="
-      ]
     }
   },
   "model": "qwen/qwen3-235b-a22b-2507",

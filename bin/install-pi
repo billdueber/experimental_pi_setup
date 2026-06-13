@@ -119,20 +119,26 @@ ok "pi CLI $PI_VER"
 # Necessary NPM Tools
 # ============================================================================
 
-AUXILIARY_NPM_TOOLS=(yaml)
-log "Installing auxiliary npm tools: ${AUXILIARY_NPM_TOOLS[*]}..."
-for tool in "${AUXILIARY_NPM_TOOLS[@]}"; do
-  if ! npm list -g "$tool" --depth 0 &>/dev/null; then
-    warn "$tool not found. Installing with npm..."
-    if [[ "$DRY_RUN" == "false" ]]; then
-      npm install -g "$tool" 2>/dev/null || warn "Failed to install $tool with npm. You may need to install it manually."
-    else
-      log "[dry-run] Would install $tool with npm"
-    fi
-  fi
-  ok "$tool $(npm list -g "$tool" --depth 0 --json | jq -r '.dependencies["'"$tool"'"].version' 2>/dev/null)"
-done
+#AUXILIARY_NPM_TOOLS=(yaml)
+#log "Installing auxiliary npm tools: ${AUXILIARY_NPM_TOOLS[*]}..."
+#for tool in "${AUXILIARY_NPM_TOOLS[@]}"; do
+#  if ! npm list -g "$tool" --depth 0 &>/dev/null; then
+#    warn "$tool not found. Installing with npm..."
+#    if [[ "$DRY_RUN" == "false" ]]; then
+#      npm install -g "$tool" 2>/dev/null || warn "Failed to install $tool with npm. You may need to install it manually."
+#    else
+#      log "[dry-run] Would install $tool with npm"
+#    fi
+#  fi
+#  ok "$tool $(npm list -g "$tool" --depth 0 --json | jq -r '.dependencies["'"$tool"'"].version' 2>/dev/null)"
+#done
 
+if ! command -v lean-ctx &>/dev/null; then
+  warn "lean-ctx CLI not found. Installing with brew"
+  HOMEBREW_NO_AUTO_UPDATE=1 brew tap yvgude/lean-ctx && brew trust yvgude/lean-ctx && brew install lean-ctx
+else
+  ok "lean-ctx $(lean-ctx --version 2>&1)"
+fi
 
 # gh CLI
 if ! command -v gh &>/dev/null; then
@@ -258,6 +264,29 @@ else
   ok "hyperfine $(hyperfine --version 2>&1)"
 fi
 
+
+# ============================================================================
+# Settings Generation
+# ============================================================================
+
+log "Generating pi settings..."
+
+PI_AGENT_DIR="$HOME/.pi/agent"
+SETTINGS_FILE="$PI_AGENT_DIR/settings.json"
+
+if [[ -f "$SETTINGS_FILE" && "$FORCE" == "false" ]]; then
+  warn "Settings file exists: $SETTINGS_FILE"
+  warn "Use --force to overwrite, or merge manually."
+else
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would write $SETTINGS_FILE"
+  else
+    mkdir -p "$PI_AGENT_DIR"
+    cp "$TEMPLATE_DIR/settings.json" "$SETTINGS_FILE"
+    ok "Settings written to $SETTINGS_FILE"
+  fi
+fi
+
 # ============================================================================
 # Package Installation
 # ============================================================================
@@ -271,11 +300,13 @@ fi
 
 # yq is a required prerequisite (checked at top of script).
 # Extract names of all entries where enabled == true.
-mapfile -t PACKAGES < <(yq eval '.[] | select(.enabled == true) | .name' "$PACKAGES_YAML" 2>/dev/null)
+mapfile -t PACKAGES < <(yq eval '.[] | select(.enabled == true) | .name' "$PACKAGES_YAML")
 
 if [[ ${#PACKAGES[@]} -eq 0 ]]; then
   fail "No enabled packages found in $PACKAGES_YAML"
 fi
+
+log "Found ${#PACKAGES[@]}  to install"
 
 # If --uninstall was requested, do only uninstall of the PACKAGES and exit.
 if [[ "${UNINSTALL}" == "true" ]]; then
@@ -304,6 +335,8 @@ fi
 TOTAL=${#PACKAGES[@]}
 IDX=0
 
+echo "Packages to install: ${PACKAGES[*]}"
+
 # Cache pi list output once (avoids ~2s per-package overhead)
 INSTALLED_PKGS=$(pi list 2>/dev/null || true)
 
@@ -319,8 +352,7 @@ for pkg in "${PACKAGES[@]}"; do
     ok "$pkg (already installed) [$IDX/$TOTAL]"
   else
     log "Installing $pkg... [$IDX/$TOTAL]"
-    # 5-minute timeout per package to avoid indefinite hangs
-    if timeout 300 pi install "npm:$pkg" 2>/dev/null; then
+    if pi install "npm:$pkg"; then
       ok "$pkg [$IDX/$TOTAL]"
     else
       warn "Failed to install $pkg - you may need to install manually"
@@ -385,27 +417,6 @@ else
   warn "gh CLI not found. GitHub Copilot setup skipped."
 fi
 
-# ============================================================================
-# Settings Generation
-# ============================================================================
-
-log "Generating pi settings..."
-
-PI_AGENT_DIR="$HOME/.pi/agent"
-SETTINGS_FILE="$PI_AGENT_DIR/settings.json"
-
-if [[ -f "$SETTINGS_FILE" && "$FORCE" == "false" ]]; then
-  warn "Settings file exists: $SETTINGS_FILE"
-  warn "Use --force to overwrite, or merge manually."
-else
-  if [[ "$DRY_RUN" == "true" ]]; then
-    log "[dry-run] Would write $SETTINGS_FILE"
-  else
-    mkdir -p "$PI_AGENT_DIR"
-    cp "$TEMPLATE_DIR/settings.json" "$SETTINGS_FILE"
-    ok "Settings written to $SETTINGS_FILE"
-  fi
-fi
 
 # ============================================================================
 # MCP Configuration
@@ -533,19 +544,19 @@ fi
 # =============================================================================
 # Other random configuration files (e.g. for extensions)
 # =============================================================================
-
-log "Installing whatever .json config files are in the template..."
-cp $TEMPLATE_DIR/*.json "$PI_AGENT_DIR/" 2>/dev/null || true
-ok "Copied additional config files from template to $PI_AGENT_DIR/"
-
-log "Adding pre-configurted AgentBridge tools list to $PI_AGENT_DIR/agentbridge_tools.yaml..."
-if [[ -f "$PI_AGENT_DIR/agentbridge_tools.yaml" && "$FORCE" == "false" ]]; then
-  warn "agentbridge_tools.yaml already exists: $PI_AGENT_DIR/agentbridge_tools.yaml"
-  warn "Use --force to overwrite, or merge manually."
-else
-  cp "$TEMPLATE_DIR/agentbridge_tools.yaml" "$PI_AGENT_DIR/agentbridge_tools.yaml" 2>/dev/null || warn "Failed to copy agentbridge_tools.yaml"
-  ok "AgentBridge tools configuration installed"
-fi
+#
+#log "Installing whatever .json config files are in the template..."
+#cp $TEMPLATE_DIR/*.json "$PI_AGENT_DIR/" 2>/dev/null || true
+#ok "Copied additional config files from template to $PI_AGENT_DIR/"
+#
+#log "Adding pre-configurted AgentBridge tools list to $PI_AGENT_DIR/agentbridge_tools.yaml..."
+#if [[ -f "$PI_AGENT_DIR/agentbridge_tools.yaml" && "$FORCE" == "false" ]]; then
+#  warn "agentbridge_tools.yaml already exists: $PI_AGENT_DIR/agentbridge_tools.yaml"
+#  warn "Use --force to overwrite, or merge manually."
+#else
+#  cp "$TEMPLATE_DIR/agentbridge_tools.yaml" "$PI_AGENT_DIR/agentbridge_tools.yaml" 2>/dev/null || warn "Failed to copy agentbridge_tools.yaml"
+#  ok "AgentBridge tools configuration installed"
+#fi
 
 
 

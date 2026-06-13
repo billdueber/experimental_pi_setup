@@ -7,106 +7,100 @@
 
 - name: pi-boomerang
   description: Token-efficient autonomous task execution with context collapse
-  url: https://www.npmjs.com/package/pi-boomerang
+  url: https://pi.dev/packages/pi-boomerang
   tui-only: false
   enabled: true
 
 - name: pi-qq
   description: Ask side questions in pi without polluting the main transcript
-  url: https://www.npmjs.com/package/pi-qq
+  url: https://github.com/tianrendong/pi-qq
   tui-only: true
   explanation: Registers /qq command and alt+q keyboard shortcut only. No tools, no before_agent_start hooks.
   enabled: true
 
 - name: pi-subagents
   description: Pi extension for delegating tasks to subagents with chains, parallel execution, and TUI clarification
-  url: https://www.npmjs.com/package/pi-subagents
+  url: https://github.com/nicobailon/pi-subagents
   tui-only: false
   explanation: Has TUI clarification feature and uses setStatus for footer status, but core subagent delegation registers tools that work in ACP. Template AGENTS.md references /subagent routing. setStatus silently no-ops outside TUI.
   enabled: true
 
 - name: pi-model-sysprompt-appendix
   description: Append model-specific content to Pi system prompt before Project Context
-  url: https://www.npmjs.com/package/pi-model-sysprompt-appendix
+  url: https://github.com/w-winter/dot314
   tui-only: false
   enabled: true
 
 - name: "@mrclrchtr/supi-extras"
   description: SuPi extras — command aliases, skill shorthand, tab spinner, /supi-stash prompt stash with TUI overlay, and other small utilities
-  url: https://www.npmjs.com/package/@mrclrchtr/supi-extras
+  url: https://github.com/mrclrchtr/supi
   tui-only: true
   explanation: Registers /exit, /clear, /e commands; alt+s, alt+c shortcuts; ui.custom overlays; setEditorText; setFooter for model/effort colors. Predominantly TUI chrome and command plumbing.
   enabled: true
 
 - name: "@juicesharp/rpiv-args"
   description: Allow the use of shell-like argument expansion in skills. rpiv-args adds $1, $ARGUMENTS, $@, ${@:N}, and ${@:N:L} placeholders to Pi Agent skills - write /skill:deploy api production and your skill body sees $1 = api, $2 = production. Skills without placeholders are untouched, so installing rpiv-args is safe for any existing skill collection.
-  url: https://www.npmjs.com/package/@juicesharp/rpiv-args
+  url: https://github.com/juicesharp/rpiv-mono
   tui-only: false
   explanation: Registers a tool that can be used in both ACP and TUI. The tool's functionality is not dependent on TUI features, so it works in both environments.
   enabled: true
 
 - name: "@pi-vault/pi-usage"
   description: Pi extension that displays aggregated usage statistics across all sessions
-  url: https://www.npmjs.com/package/@pi-vault/pi-usage
+  url: https://github.com/pi-vault/pi-usage
   tui-only: true
   explanation: Registers a slash command + uses notify(). No tools registered. Could be adapted to register a tool but currently TUI-only.
   enabled: true
 
 - name: "@mrclrchtr/supi-context"
   description: SuPi Context extension — detailed context usage report via /supi-context command
-  url: https://www.npmjs.com/package/@mrclrchtr/supi-context
+  url: https://github.com/mrclrchtr/supi
   tui-only: false
   explanation: Has /supi-context command (TUI-only) but also fires before_agent_start injection that provides context usage guidance automatically. The injection works in ACP; the command is a convenience for manual trigger.
   enabled: true
 
 - name: "@juicesharp/rpiv-ask-user-question"
   description: A structured questionnaire the model can put to you with typed options instead of free-form replies
-  url: https://www.npmjs.com/package/@juicesharp/rpiv-ask-user-question
+  url: https://github.com/juicesharp/rpiv-mono
   tui-only: true
   explanation: Registers ask-user-question tool that relies on TUI interactivity and assumes it can manipulate text in the terminal; it doesn't work via ACP
   enabled: true
 
 - name: "@narumitw/pi-statusline"
   description: Pi extension that replaces the footer with an information-rich statusline
-  url: https://www.npmjs.com/package/@narumitw/pi-statusline
+  url: https://github.com/narumiruna/pi-extensions
   tui-only: true
   explanation: Replaces the footer via setFooter(). Purely visual TUI chrome. Has no tools, no before_agent_start hooks.
   enabled: true
 
 - name: "@the-forge-flow/ultra-compress-pi"
   description: PI extension for token-efficient prose — level-based runtime output compression and markdown file compression
-  url: https://www.npmjs.com/package/@the-forge-flow/ultra-compress-pi
+  url: https://github.com/MonsieurBarti/ultra-compress-pi
   tui-only: false
   explanation: Has a slash command for preset management (TUI-only) but registers before_agent_start compression guidance injection that works in ACP. The command is supplemental to the core injection.
   enabled: true
 
 - name: gentle-engram
   description: Persistent memory for Pi agents — one local-or-cloud brain shared across sessions, compactions, and MCP agents
-  url: https://www.npmjs.com/package/gentle-engram
+  url: https://github.com/Gentleman-Programming/engram
   tui-only: false
   enabled: true
 
 - name: "@sting8k/pi-vcc"
   description: Algorithmic conversation compactor for pi — transcript-preserving structured summaries, no LLM calls
-  url: https://www.npmjs.com/package/@sting8k/pi-vcc
+  url: https://github.com/sting8k/pi-vcc
   tui-only: false
   enabled: true
 
 - name: context-mode
   description: MCP plugin that saves 98% of your context window. Sandboxed code execution, FTS5 knowledge base, and intent-driven search
-  url: https://www.npmjs.com/package/context-mode
-  tui-only: false
-  enabled: true
-
-- name: "@aliou/pi-guardrails"
-  description: Safety checks for Pi — protects secrets, restricts file access, confirms dangerous shell commands
-  url: https://www.npmjs.com/package/@aliou/pi-guardrails
+  url: https://github.com/mksglu/context-mode
   tui-only: false
   enabled: true
 
 - name: pi-mcp-adapter
   description: MCP (Model Context Protocol) adapter extension for Pi coding agent
-  url: https://www.npmjs.com/package/pi-mcp-adapter
+  url: https://github.com/nicobailon/pi-mcp-adapter
   tui-only: false
   enabled: true
 
@@ -118,6 +112,24 @@
 
 - name: pi-agent-browser-native
   description: Pi extension that exposes agent-browser as a native tool for browser automation
-  url: https://www.npmjs.com/package/pi-agent-browser-native
+  url: https://github.com/fitchmultz/pi-agent-browser-native
+  tui-only: false
+  enabled: true
+
+- name: pi-lean-ctx
+  description: Pi extension for lean context — aggressive pruning of non-essential transcript content to maximize effective context window
+  url: https://github.com/yvgude/lean-ctx
+  tui-only: false
+  enabled: true
+
+- name: pi-rtk-optimizer
+  description: automatically rewrites bash tool commands to their rtk equivalents and compacts noisy tool output (bash, read, grep) to reduce context window usage while preserving actionable information for the AI agent.
+  url: https://github.com/MasuRii/pi-rtk-optimizer
+  tui-only: false
+  enabled: true
+
+- name: "@spences10/pi-confirm-destructive"
+  description: Git-aware Pi guardrail that asks for confirmation before destructive shell actions can change or lose work
+  url: https://github.com/spences10/my-pi
   tui-only: false
   enabled: true

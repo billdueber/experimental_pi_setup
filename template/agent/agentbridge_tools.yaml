@@ -981,7 +981,7 @@ tools:
   - name: find_file
     description: Find files by name using IntelliJ's filename index. Supports substring,
       camel-case, and wildcard matching.
-    enabled: true
+    enabled: false
     parameters:
       - name: query
         type: string
@@ -3144,7 +3144,7 @@ tools:
       with no arguments to list all project files. This is the recommended first step
       when exploring an unfamiliar project, as it reveals the actual languages and structure
       before filtering. Use 'pattern' only once you already know the file types present.
-    enabled: true
+    enabled: false
     parameters:
       - name: directory
         type: string
@@ -3754,7 +3754,7 @@ tools:
   - name: read_file
     description: Read a file via IntelliJ's editor buffer -- always returns the current
       in-memory content
-    enabled: true
+    enabled: false
     disabled_reason: Agent has Read tool
     parameters:
       - name: path
@@ -4281,7 +4281,7 @@ tools:
       editor buffers. Returns file paths with line numbers and matching text. For semantic
       symbol lookup, use search_symbols instead. For finding all usages of a known symbol,
       use find_references.
-    enabled: true
+    enabled: false
     parameters:
       - name: query
         type: string

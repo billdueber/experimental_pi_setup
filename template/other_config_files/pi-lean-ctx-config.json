@@ -1,0 +1,6 @@
+{
+  "mode": "replace",
+  "enableMcp": true,
+  "binary": "/opt/lean-ctx/bin/lean-ctx",
+  "env": { "LEAN_CTX_COMPRESSION": "aggressive" }
+}

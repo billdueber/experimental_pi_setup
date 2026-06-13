@@ -1,56 +1,35 @@
 # Plan: Fix agentbridge_scan Flow
 
+
 ## Goal
-Implement proper ACP-compatible agentbridge_scan flow.
 
-Current implementation in `template/agent/extensions/agentbridge-mcp-auto-setup/index.ts`
+Let <pr> be either (a) the project root of the git repo in which we're running, 
+or (b) the cwd if it's not a git repo.
 
-## Current State
-- Tool returns markdown bullet list, not numbered ACP question format
-- Port scan is sequential (up to 10.5s for 21 ports)
-- Dead code exists (commented-out auto-scan, orphaned `scanAndConfigure`)
-- Project names with special characters are unsanitized in MCP server keys
+Goal is to create/edit <pr>/.pi/mcp.json such that:
+ - It has an MCP configured called "agentbridge" whose port matches
+the one in the scan whose Path matches our <pr>
+ - That agentbridge mcp config has:
+   - directTools: false
+   - excludeTools: a list of excluded tools based on parsing the yaml
+ file at ~/.pi/agent/agentbridge_tools.yaml and finding those that are
+ listed as being excluded. 
+ - No other MCPs already listed in the <pr>/.pi/mcp.json are affected
 
-## Changes
+## Current state
 
-### 1. ACP output format
-Replace the current markdown bullet-list response with an ACP-compliant numbered list.
+Currently, the scan finds all agentbridge MCPs and asks which ones
+to activate. THIS HAS PROVEN TOO COMPLEX. 
 
-```text
-Discovered N IntelliJ AgentBridge server(s).
+We are eliminating:
+- Finding all agentbridge MCPs on those ports. We only want the one
+correspoding to our <pr>
+- Asking the use what to activate. There will be no user input after
+the tool is invoked.
 
-1. project-name (port 8642)
-2. other-project (port 8643)
+The goal is now to have
+a single mcp found whose path matches the <pr>, find its port,
+and set up the file in <pr>/.pi/mcp.json. 
 
-Type numbers or names separated by commas to connect.
-```
 
-Use `template/agent/extensions/acp-question/` for reference.
 
-### 2. Concurrency in port scan
-Replace the sequential `for` loop with batched `Promise.all`.
-
-- Use concurrency limit of 5 (keep 500ms per-port timeout)
-- Same `catch { continue }` error handling
-- Net scan time: ~1.5s instead of ~10.5s
-
-### 3. Dead code removal
-- Remove the commented-out `pi.on("session_start", ...)` block
-- Remove the orphaned `scanAndConfigure()` function (no longer used)
-
-### 4. Sanitize project names
-In `writeConfig()`, sanitize the MCP server key (`agentbridge_<projectName>`):
-
-- Replace all non-alphanumeric, non-hyphen, non-underscore characters with underscores
-- Example: `my.project (dev)` → `agentbridge_my_project_dev`
-
-## Files to Modify
-- `template/agent/extensions/agentbridge-mcp-auto-setup/index.ts`
-
-## Testing Notes
-- Test scan with no servers running
-- Test scan with 1+ servers
-- Test config merge (existing .pi/mcp.json)
-- Test project names with dots, spaces, special chars
-- Test false-positive port (non-AgentBridge service on range) — silently ignored (correct)
-- Malformed agentbridge_tools.yaml crash — correct behavior, no guard needed

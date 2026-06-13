@@ -6,3 +6,17 @@ description: place config files that don't belong in ~/.pi where they belong
 - name: acp.json
   purpose: Configure pi as an ACP server within intellij with special env vars
   destination: ~/.jetbrains/
+
+- name: pi-agent-browser-native-config.json
+  purpose: Config file for lean-ctx
+  destination: ~/.pi/agent/extensions/
+
+- name: model-sysprompt-appendix.json
+  purpose: System prompt appendix for pi agents, injected by the pi-sysprompt-append extension
+  destination: ~/.pi/agent/
+
+- name: pi-vcc-config.json
+  purpose: Config file for pi-vcc, the conversation compactor extension
+  destination: ~/.pi/agent/
+
+  

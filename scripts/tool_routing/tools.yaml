@@ -1,0 +1,132 @@
+# AgentBridge tool registry for BM25S pre-filter
+# Generated from template/agent/agentbridge_tools.yaml
+# Phase mappings from AGENTS.md phase definitions
+
+tools:
+  # ── explore / decide ──
+  - name: find_references
+    description: "Find all usages of a symbol throughout the project. Semantic — finds references through renames and imports."
+    purposes: [explore, decide]
+  - name: find_implementations
+    description: "Find all implementations of a class/interface or overrides of a method. Semantic — finds through interface boundaries."
+    purposes: [explore, decide]
+  - name: find_super_methods
+    description: "Find parent methods that the method at a file position overrides or implements."
+    purposes: [explore, decide]
+  - name: search_symbols
+    description: "Search for classes, methods, or fields by name using IntelliJ symbol index."
+    purposes: [explore, decide]
+  - name: go_to_declaration
+    description: "Navigate to the declaration of a symbol at a given file and line."
+    purposes: [explore, decide]
+  - name: get_call_hierarchy
+    description: "Find all callers of a function, method, or named element. Supports depth traversal."
+    purposes: [explore, decide]
+  - name: get_type_hierarchy
+    description: "Show supertypes and/or subtypes of a class or interface."
+    purposes: [explore, decide]
+  - name: get_class_outline
+    description: "Get the full API of any class by fully-qualified name including library classes and inherited members."
+    purposes: [explore, decide]
+  - name: get_documentation
+    description: "Get Javadoc or KDoc for a symbol by fully-qualified name."
+    purposes: [explore, decide]
+  - name: get_symbol_info
+    description: "Get documentation and declaration for the symbol at a given file position."
+    purposes: [explore, decide]
+  - name: get_file_outline
+    description: "Get the structure of a file — classes, methods, fields with line numbers."
+    purposes: [explore]
+  - name: get_active_file
+    description: "Get the path and content of the currently active editor file."
+    purposes: [explore]
+  - name: get_open_editors
+    description: "List all currently open editor tabs."
+    purposes: [explore]
+  - name: get_available_actions
+    description: "Get quick-fix and intention action names available at a specific file and line."
+    purposes: [explore, implement]
+  - name: get_project_info
+    description: "Get project name, SDK, modules, and overall structure."
+    purposes: [explore, decide]
+  - name: get_project_modules
+    description: "Returns all modules in the project with their types and dependency info."
+    purposes: [explore, decide]
+  - name: get_project_dependencies
+    description: "Returns all library dependencies defined in the project."
+    purposes: [explore, decide]
+  - name: get_indexing_status
+    description: "Check whether IntelliJ indexing is in progress; optionally wait until complete."
+    purposes: [explore]
+
+  # ── implement ──
+  - name: refactor
+    description: "Rename or safe-delete a symbol using IntelliJ refactoring engine. Updates all references across the project."
+    purposes: [implement]
+  - name: replace_symbol_body
+    description: "Replace the entire definition of a symbol (method, class, field) by name."
+    purposes: [implement]
+  - name: insert_before_symbol
+    description: "Insert content before a symbol definition. PSI-aware — finds symbols reliably."
+    purposes: [implement]
+  - name: insert_after_symbol
+    description: "Insert content after a symbol definition. PSI-aware — finds symbols reliably."
+    purposes: [implement]
+  - name: optimize_imports
+    description: "Manually remove unused imports and organize them according to code style config."
+    purposes: [implement]
+  - name: format_code
+    description: "Manually format a file using IntelliJ configured code style. Supports partial formatting."
+    purposes: [implement]
+  - name: rename_file
+    description: "Rename a file in place without moving it. Does not update import statements."
+    purposes: [implement]
+  - name: move_file
+    description: "Move a file to a different directory using IntelliJ refactoring engine."
+    purposes: [implement]
+  - name: open_in_editor
+    description: "Open a file in the editor, optionally navigating to a specific line."
+    purposes: [implement]
+  - name: apply_action
+    description: "Invoke a named IDE quick-fix or intention action at a specific file and line."
+    purposes: [implement]
+  - name: apply_quickfix
+    description: "Apply an IntelliJ quick-fix by inspection ID at a specific file and line."
+    purposes: [implement]
+  - name: get_action_options
+    description: "Run an intention action and capture any dialog it shows without applying changes."
+    purposes: [implement]
+  - name: reload_from_disk
+    description: "Force IntelliJ to refresh a file or directory from disk."
+    purposes: [implement]
+  - name: reload_project_model
+    description: "Re-sync the project model for every registered external build system."
+    purposes: [implement]
+
+  # ── validate / evaluate ──
+  - name: get_compilation_errors
+    description: "Fast compilation error check using cached daemon results. Lightweight — no full build."
+    purposes: [validate, evaluate]
+  - name: get_problems
+    description: "Get cached editor problems for open files at all severity levels."
+    purposes: [validate, evaluate]
+  - name: get_highlights
+    description: "Get cached editor highlights for open files. Richer than get_problems — includes inspections."
+    purposes: [validate, evaluate]
+  - name: get_coverage
+    description: "Retrieve code coverage data, optionally filtered by file or class."
+    purposes: [validate, evaluate]
+  - name: build_project
+    description: "Trigger incremental compilation of the project or a specific module."
+    purposes: [validate]
+  - name: read_build_output
+    description: "Read output from a tab in the Build tool window (Gradle/Maven/compiler output)."
+    purposes: [validate]
+
+  # ── git ──
+  - name: git_diff
+    description: "Show changes as a diff. Auto-fetches from origin when comparing against remote."
+    purposes: [explore, validate]
+  - name: git_status
+    description: "Show working tree status including branch tracking info and stash count."
+    purposes: [explore, validate]

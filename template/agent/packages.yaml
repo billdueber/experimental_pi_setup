@@ -31,13 +31,6 @@
   tui-only: false
   enabled: true
 
-- name: "@mrclrchtr/supi-extras"
-  description: SuPi extras — command aliases, skill shorthand, tab spinner, /supi-stash prompt stash with TUI overlay, and other small utilities
-  url: https://github.com/mrclrchtr/supi
-  tui-only: true
-  explanation: Registers /exit, /clear, /e commands; alt+s, alt+c shortcuts; ui.custom overlays; setEditorText; setFooter for model/effort colors. Predominantly TUI chrome and command plumbing.
-  enabled: true
-
 - name: "@juicesharp/rpiv-args"
   description: Allow the use of shell-like argument expansion in skills. rpiv-args adds $1, $ARGUMENTS, $@, ${@:N}, and ${@:N:L} placeholders to Pi Agent skills - write /skill:deploy api production and your skill body sees $1 = api, $2 = production. Skills without placeholders are untouched, so installing rpiv-args is safe for any existing skill collection.
   url: https://github.com/juicesharp/rpiv-mono
@@ -59,18 +52,11 @@
   explanation: Has /supi-context command (TUI-only) but also fires before_agent_start injection that provides context usage guidance automatically. The injection works in ACP; the command is a convenience for manual trigger.
   enabled: true
 
-- name: "@juicesharp/rpiv-ask-user-question"
-  description: A structured questionnaire the model can put to you with typed options instead of free-form replies
-  url: https://github.com/juicesharp/rpiv-mono
-  tui-only: true
-  explanation: Registers ask-user-question tool that relies on TUI interactivity and assumes it can manipulate text in the terminal; it doesn't work via ACP
-  enabled: true
-
-- name: "@narumitw/pi-statusline"
-  description: Pi extension that replaces the footer with an information-rich statusline
-  url: https://github.com/narumiruna/pi-extensions
-  tui-only: true
-  explanation: Replaces the footer via setFooter(). Purely visual TUI chrome. Has no tools, no before_agent_start hooks.
+- name: "@mrclrchtr/supi-ask-user"
+  description: Structured questionnaire extension for Pi — presents typed options instead of free-form replies
+  url: https://pi.dev/packages/@mrclrchtr/supi-ask-user?name=question
+  tui-only: false
+  explanation: Registers before_agent_start hook that injects question templates into the system prompt. Works in ACP mode; provides /ask-user-question style functionality without TUI dependency.
   enabled: true
 
 - name: "@the-forge-flow/ultra-compress-pi"
@@ -110,11 +96,6 @@
   tui-only: false
   enabled: true
 
-- name: pi-agent-browser-native
-  description: Pi extension that exposes agent-browser as a native tool for browser automation
-  url: https://github.com/fitchmultz/pi-agent-browser-native
-  tui-only: false
-  enabled: true
 
 - name: pi-lean-ctx
   description: Pi extension for lean context — aggressive pruning of non-essential transcript content to maximize effective context window
@@ -122,14 +103,46 @@
   tui-only: false
   enabled: true
 
-- name: pi-rtk-optimizer
-  description: automatically rewrites bash tool commands to their rtk equivalents and compacts noisy tool output (bash, read, grep) to reduce context window usage while preserving actionable information for the AI agent.
-  url: https://github.com/MasuRii/pi-rtk-optimizer
-  tui-only: false
+
+- name: "@vanillagreen/pi-qol"
+  description:
+    Quality-of-life extension for Pi: compact statusline, multiline input, session naming and search, scheduled prompts, notifications, and a permission gate
+  url: https://pi.dev/packages/@vanillagreen/pi-qol
+  tui-only: true
+  explanation: Registers slash commands (/search, /context, /handoff, /schedule, /rename) and features dependent on TUI chrome (statusline, notifications). Permission gate hooks bash commands but no standalone tools registered for ACP use.
   enabled: true
 
-- name: "@spences10/pi-confirm-destructive"
-  description: Git-aware Pi guardrail that asks for confirmation before destructive shell actions can change or lose work
-  url: https://github.com/spences10/my-pi
+- name: "@vanillagreen/pi-extension-manager"
+  description: Package manager and settings editor for Pi packages installed by vstack, npm, git, or local path
+  url: https://pi.dev/packages/@vanillagreen/pi-extension-manager?name=extension-manager
+  tui-only: true
+  explanation: Registers slash commands (/extensions, /extensions:settings, /extensions:enable) and a popup UI for browsing/enabling/disabling/updating/uninstalling packages. No standalone tools registered for ACP use.
+  enabled: true
+
+- name: pi-chrome
+  description: Chrome browser automation extension for Pi — Chrome DevTools Protocol bridge with security-conscious permissions model
+  url: https://pi.dev/packages/pi-chrome?name=chrome
+  tui-only: true
+  explanation: Registers chrome_* tools that require TUI browser bridge. Has /chrome authorize/revoke commands and status bar integration. Only works in TUI with loaded extension.
+  enabled: true
+
+- name: pi-caveman
+  description: Token-efficient output compression — cuts ~75% of output tokens while keeping technical accuracy, based on caveman
+  url: https://pi.dev/packages/pi-caveman?name=caveman
   tui-only: false
+  explanation: Registers before_agent_start compression guidance injection that works in ACP. Also has /caveman config TUI command and status bar with campfire animation.
+  enabled: true
+
+- name: "@fitchmultz/pi-stash"
+  description: Editor draft stashing extension for Pi — stash in-progress text, send something else, restore afterward
+  url: https://pi.dev/packages/@fitchmultz/pi-stash?name=stash
+  tui-only: true
+  explanation: Registers /stash and /stash-list slash commands plus Ctrl+Shift+S/R keyboard shortcuts. Has TUI picker for stash management. Falls back to replace-editor confirmation for non-TUI clients.
+  enabled: true
+
+- name: "@neilurk12/pi-clean-footer"
+  description: Clean footer extension for Pi — smart model names, git status, context usage, and optional cost display
+  url: https://pi.dev/packages/@neilurk12/pi-clean-footer?name=gh
+  tui-only: true
+  explanation: Registers /footer toggle and /footer refresh commands with footer status display. All features depend on TUI chrome (statusline, adaptive width tiers).
   enabled: true

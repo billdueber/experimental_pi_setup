@@ -28,7 +28,7 @@ See also:
 6. [pi-subagents](#pi-subagents)
 7. [@pi-vault/pi-usage](#pi-vaultpi-usage)
 8. [@mrclrchtr/supi-context](#mrclrchtrsupi-context)
-9. [@juicesharp/rpiv-ask-user-question](#juicesharprpiv-ask-user-question)
+9. [@mrclrchtr/supi-ask-user](#mrclrchtrsupi-ask-user)
 10. [gentle-engram](#gentle-engram)
 11. [@aliou/pi-guardrails](#alioupi-guardrails)
 12. [@narumitw/pi-statusline](#narumitwpi-statusline)
@@ -389,7 +389,7 @@ No explicit settings required. It reads runtime state (context stats) from activ
 
 ---
 
-## @juicesharp/rpiv-ask-user-question
+## @mrclrchtr/supi-ask-user
 
 **Type:** UI | **Token cost:** ~150-300 per call | **Driven by:** Passive (agent-invoked tool)
 
@@ -895,7 +895,7 @@ Deployed by `bin/install-pi` from `template/agent/skills/agentbridge/` to `~/.pi
 | **Safety** | @aliou/pi-guardrails | Zero |
 | **Compaction** | @sting8k/pi-vcc | Zero (algorithmic) |
 | **Compression** | @the-forge-flow/ultra-compress-pi | Zero (local) |
-| **UI (interactive)** | @juicesharp/rpiv-ask-user-question, pi-qq | ~150-300 / Zero |
+| **UI (interactive)** | @mrclrchtr/supi-ask-user, pi-qq | ~150-300 / Zero |
 | **Utility** | @mrclrchtr/supi-context, @mrclrchtr/supi-extras, @pi-vault/pi-usage | Zero |
 
 ### By driver mechanism
@@ -910,7 +910,7 @@ Deployed by `bin/install-pi` from `template/agent/skills/agentbridge/` to `~/.pi
 | **Hooks + settings.json + AGENTS.md** | @aliou/pi-guardrails, @sting8k/pi-vcc |
 | **Hooks + AGENTS.md** | @the-forge-flow/ultra-compress-pi |
 | **Slash commands + hooks + AGENTS.md** | pi-subagents |
-| **Agent-invoked tool (passive)** | @juicesharp/rpiv-ask-user-question |
+| **Agent-invoked tool (passive)** | @mrclrchtr/supi-ask-user |
 | **Passive + slash commands** | @mrclrchtr/supi-extras |
 
 ### Configuration touchpoints

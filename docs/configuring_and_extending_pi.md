@@ -125,7 +125,7 @@ pi.registerCommand({
 
 | Command | Source Package | Purpose |
 |---------|---------------|---------|
-| `/btw` | `@juicesharp/pi-btw` | Side-channel questions, no transcript pollution |
+| `/qq` | `pi-qq` | Ask side questions without polluting transcript |
 | `/run` | `pi-subagents` | Run a subagent task |
 | `/chain` | `pi-subagents` | Chain subagent tasks sequentially |
 | `/parallel` | `pi-subagents` | Run subagents in parallel |

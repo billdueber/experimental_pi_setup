@@ -8,7 +8,7 @@
         "CONTEXT_MODE_STORAGE": "sqlite",
         "CONTEXT_MODE_FTS": "fts5"
       },
-      "directTools": true
+      "directTools": false
     }
   }
 }

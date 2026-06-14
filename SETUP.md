@@ -74,7 +74,7 @@ pi
 | pi-subagents                    | Parallel fan-out subagents                                                                |
 | @pi-vault/pi-usage              | Aggregated usage statistics across sessions                                               |
 | @mrclrchtr/supi-context         | /supi-context command: inspect session context usage, token breakdown, compaction details |
-| @juicesharp/rpiv-ask-user-question | Structured user interaction                                                            |
+| @mrclrchtr/supi-ask-user | Structured user interaction                                                            |
 | gentle-engram                   | Session-level memory (SQLite + FTS5 via Engram)                                           |
 | @aliou/pi-guardrails            | File protection + permission gates                                                        |
 | @narumitw/pi-statusline         | Rich footer statusline (model, git, context, tokens, cost)                                |
@@ -208,7 +208,7 @@ bin/upgrade-pi --dry-run
 
 ### `pi install npm:<pkg>` fails
 - Verify the package exists: `npm view <package-name>`
-- Common issue: `rpiv-ask-user-question` is scoped as `@juicesharp/rpiv-ask-user-question`
+- Common issue: `supi-ask-user` is scoped as `@mrclrchtr/supi-ask-user`
 - If a package is missing, check the [pi.plan.md](pi.plan.md) for the full list and install manually: `pi install npm:<full-package-name>`
 
 ```bash

@@ -5,7 +5,7 @@
 project:
   name: experimental_pi_setup
   purpose: "Automated setup routine for pi.dev agent harness configuration and extensions"
-  root_marker: ".pi/"
+  special_note: "Do NOT confuse the live installation of pi configuration and packages (in ~/.pi) with the template/agent/ directory. The template is a source of truth for the install-pi script and should be treated as a staging ground for new packages, MCP servers, and config files. The install-pi script reads from the template to perform installations and writes to the live ~/.pi/agent/ directory. Changes to the template do not affect the live configuration until install-pi is run."
 
 # ============== EXECUTABLES ==============
 executables:
@@ -66,7 +66,7 @@ template:
         - @juicesharp/rpiv-args (shell-like args in skills)
         - @pi-vault/pi-usage (usage analytics)
         - @mrclrchtr/supi-context (context diagnostics)
-        - @juicesharp/rpiv-ask-user-question (structured questions)
+        - @mrclrchtr/supi-ask-user (structured questions)
         - @narumitw/pi-statusline (statusline replacement)
         - @the-forge-flow/ultra-compress-pi (output compression)
         - gentle-engram (persistent memory)

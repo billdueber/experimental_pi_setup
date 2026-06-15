@@ -103,19 +103,19 @@ tools:
     description: "Re-sync the project model for every registered external build system."
     purposes: [implement]
 
-  # ── validate / evaluate ──
+  # ── validate (includes evaluate + report sub-activities per ADR-005) ──
   - name: get_compilation_errors
     description: "Fast compilation error check using cached daemon results. Lightweight — no full build."
-    purposes: [validate, evaluate]
+    purposes: [validate]
   - name: get_problems
     description: "Get cached editor problems for open files at all severity levels."
-    purposes: [validate, evaluate]
+    purposes: [validate]
   - name: get_highlights
     description: "Get cached editor highlights for open files. Richer than get_problems — includes inspections."
-    purposes: [validate, evaluate]
+    purposes: [validate]
   - name: get_coverage
     description: "Retrieve code coverage data, optionally filtered by file or class."
-    purposes: [validate, evaluate]
+    purposes: [validate]
   - name: build_project
     description: "Trigger incremental compilation of the project or a specific module."
     purposes: [validate]

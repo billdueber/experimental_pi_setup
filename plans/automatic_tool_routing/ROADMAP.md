@@ -1,0 +1,256 @@
+# Automatic Tool Routing — Roadmap
+
+Hub entry point for the automatic tool routing plan. See ADR-001 for the
+hub-and-spoke organization.
+
+## Vocabulary
+
+| Term | Definition |
+|---|---|
+| **AgentBridge (AB)** | IDE bridge — 40 enabled tools for symbol nav, refactors, diagnostics, project info. Source of truth: `template/agent/agentbridge_tools.yaml` |
+| **context-mode (ctx\*)** | Sandbox execution + FTS5 knowledge base. 50+ tools: ctx_execute, ctx_search, ctx_fetch_and_index, ctx_overview, ctx_graph, ctx_knowledge, etc. |
+| **routing-hooks** | pi extension implementing 3-layer enforcement: safety gate, phase boundaries, bash blocking |
+| **BM25S pre-filter** | Lexical retrieval layer that narrows 40 AB tools to 3-5 candidates per task query. Script at `scripts/tool_routing/bm25s_query.py` |
+| **phase** | Current work mode (explore, decide, implement, etc.) — determines which tools are allowed |
+| **task type** | Classification of user request (bug_fix, feature_impl, refactor, etc.) — determines default phase chain |
+| **steer message** | `[routing-hooks]` hint injected into conversation to redirect tool choice |
+| **always-on tools** | Tools that bypass all filtering: agentbridge_scan, mem_save/mem_search, ctx_search, read/edit/write |
+
+## Architecture
+
+```
+User request
+    │
+    ▼
+┌──────────────────────────────────────┐
+│  Layer 1: Safety Gate                │  AGENTS.md intake gate
+│  - Missing referent check            │  routing-hooks blocks mutating tools
+│  - Input classification              │  on vague referents
+└──────────────┬───────────────────────┘
+               │
+               ▼
+┌──────────────────────────────────────┐
+│  Layer 2: Phase Controller           │  AGENTS.md phase definitions (6 phases)
+│  - Detect current phase              │  routing-hooks scans for phase declaration
+│  - Validate tool against phase       │  Blocks AB tools outside phase allowlist
+│  - Block out-of-phase tools          │
+└──────────────┬───────────────────────┘
+               │
+               ▼
+┌──────────────────────────────────────┐
+│  Layer 3: Tool Routing               │  Priority: AB > ctx_* > bash
+│  - BM25S pre-filter (task→tools)     │  Bash blocking (11 rules)
+│  - Bash blocking with steer          │  Phase-aware steers (grep/mv/sed only)
+│  - Fallback chain                    │  BM25S extension hook: TODO
+└──────────────────────────────────────┘
+```
+
+**Conflict resolution**: Safety > Phase > Task classification > Tool routing priority.
+
+**Governing principle**: The existing collision table, bash blocking, and
+agentbridge-router are correct and work. The gap was governance — authority
+boundaries, phase awareness, intake gates, conflict resolution. This
+hub-and-spoke system replaces the file structure, not the implementation.
+
+**Token cost consideration**: Adding task types (~400 B) and phase guidance
+(~2 KB) to AGENTS.md costs tokens. The routing improvement must justify
+the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
+
+## ADR Index
+
+| # | Title | Status | Date |
+|---|---|---|---|
+| ADR-001 | Hub-and-Spoke Organization | Accepted | 2026-06-13 |
+| ADR-002 | Task Status Classification | Accepted | 2026-06-13 |
+| ADR-003 | Governance Thresholds | Accepted | 2026-06-13 |
+| ADR-004 | Verification Pass | Accepted | 2026-06-13 |
+| ADR-005 | 6-Phase Vocabulary | Accepted | 2026-06-14 |
+| ADR-006 | BM25S for Agent-Side Tool Search | Accepted | 2026-06-14 |
+| ADR-007 | pi-tool-router Integration (WONTDO) | Accepted | 2026-06-14 |
+
+## Spokes
+
+| Spoke | Summary |
+|---|---|
+| [spoke-phase-model.md](spoke-phase-model.md) | Deep-dive: phase vocabulary, transition rules, tool allowlists per phase, collision table validation, signal source audit |
+| [spoke-bm25s-rollout.md](spoke-bm25s-rollout.md) | BM25S pre-filter implementation: 4-phase rollout plan, index generation, query script, pi extension hook, online learning |
+| [spoke-experiments.md](spoke-experiments.md) | 4 validation experiments: purpose sequence audit, signal mapping, phase chain validation, steer effectiveness |
+
+## Governance Thresholds
+
+Per ADR-003:
+- **ADR required**: 2+ viable alternatives OR decision constrains future choices
+- **Max files per dir**: 20 files triggers restructuring
+- **Max spoke size**: 15 KB triggers splitting into subdirectory
+- **Archive trigger**: superseded, no active TODO for 3 months, or restructuring orphan
+
+## Master Action Register
+
+Status: **IN PROGRESS** — partial pass complete. Code examined. See findings below.
+
+## Verification findings
+
+### Already DONE (confirmed working)
+| # | Task | Verification result |
+|---|---|---|
+| 1.1 | Intake gate | AGENTS.md §Intake gate exists. Matches spec. |
+| 2.1 | Layer 1 safety gate | MUTATING_AGENTBRIDGE_TOOLS + hasMissingReferent check working in routing-hooks. |
+| 2.5 | Layer 3 bash blocking | 11 rules active (grep/find/cat/head/tail/ls/curl/ps/du/mv/sed). All match spec. |
+| 2.6 | grep phase-aware steer | Uses SteerFn. Matches spec. |
+| 2.7 | mv phase-aware steer + escalation | Uses SteerFn + escalateAfter:1. Matches spec. |
+| 2.8 | sed phase-aware steer + escalation | Uses SteerFn + escalateAfter:1. Matches spec. |
+| 2.17 | Read-before-edit | readPaths set tracked across session. edit blocked without prior read(). Matches spec. |
+| 2.18 | AGENTS.md edit gating | Blocks unauthorized AGENTS.md edits. Matches spec. |
+| 3.1-3.7 | agentbridge-router | All 7 tasks confirmed. Unified tool, scan, slash command, config writer, excludeTools, promptGuidelines. |
+| 4.2 | bm25s_query.py script | Script exists and runs. --phase, --k, --scores all work. |
+| 4.3 | Phase filtering on query | --phase arg filters by purpose tags before scoring. |
+
+### Just fixed in this session (ADR-005 alignment)
+| # | Task | Change made |
+|---|---|---|
+| 2.2 | Phase-boundary AB filtering | PHASE_TOOLS: removed evaluate, added archive (empty). Phase type narrowed. PHASE_PATTERNS updated. |
+| 2.3 | Remove evaluate, add archive to Phase type | Done. Phase type = explore | decide | implement | validate | handoff | archive. |
+| 2.4 | Merge evaluate tools, add archive PHASE_TOOLS | evaluate entry removed. archive added (empty). validate unchanged (already had all tools). |
+| 1.2 | Remap task type chains | code_review→explore→validate, research→explore→validate, delegate→explore→implement. |
+| 1.3 | 6 phase definitions in AGENTS.md | Phase table reduced from 10 to 6. evaluate/produce_report/delegate/collect removed. Notes merged into validate/implement. |
+| 1.4 | Update transition rules | Added any→explore. Removed evaluate/produce_report/delegate/collect transitions. |
+| 4.9 | tools.yaml evaluate→validate remap | All 4 tools' purposes changed from [validate, evaluate] to [validate]. bm25s_query.py --phase help updated. |
+
+### Deferred (per user decision)
+| # | Task | Reason |
+|---|---|---|
+| 2.9-2.16 | Convert 8 steers to SteerFn | Phase-aware steers are nice-to-have, not blocking ADR-005. |
+
+### Still TODO
+| # | Task |
+|---|---|
+| 6.1 | routing-hooks unit tests |
+| 6.2 | agentbridge-router unit tests |
+| 6.3 | BM25S integration test |
+| 6.4 | End-to-end integration test |
+
+### Future work (not in scope of current plan)
+| Area | Items | Reason not done |
+|------|-------|----------------|
+| **History-aware rerank** | Markov-2 sequence model for tool selection. Rerank BM25S candidates by prior tool usage in same session. | Requires session-level state tracking + production usage data to tune. agent-tool-router reference implementation. |
+| **Per-user correction profiles** | Separate correction pools per user (multi-developer setting). | No multi-user scenarios yet. Single-user = single pool. |
+| **Automatic rollback alert** | Notify user when accuracy guard trips (corrections regress). | Accuracy guard already skips bad corrections silently. Alerting is UX polish, not core function. |
+| **Negative correction learning** | Exclude tools for specific tasks ("don't recommend git_diff for symbol questions"). | BM25S has no native negative-relevance encoding. Would need exclusion list per task hash + separate filtering layer. |
+| **In-process BM25S (Rust/Node native)** | Replace Python subprocess with in-process BM25S for ~50µs latency. | Build complexity, native deps. 50ms subprocess is negligible vs LLM inference. ADR-006 marks as post-MVP. |
+| **FastAPI REST service** | Language-agnostic BM25S query endpoint. | 5ms local network overhead not worth the infra. Not needed at this scale (40 tools). ADR-006 same verdict. |
+
+### 1. AGENTS.md governance (`template/agent/AGENTS.md`)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 1.1 | Intake gate — missing-referent check | **[DONE]** | AGENTS.md §Intake gate exists with missing-referent classification | 001 |
+| 1.2 | 8 task types with default phase chains | **[DONE]** | Chains remapped per ADR-005. code_review/research→explore→validate, delegate→explore→implement. | 005 |
+| 1.3 | 6 phase definitions with tool chains | **[DONE]** | AGENTS.md §Phase definitions reduced to 6 phases. evaluate/produce_report/delegate/collect merged into validate/implement. | 005 |
+| 1.4 | Phase transition rules | **[DONE]** | 6 transition rules per ADR-005. any→explore added. Old evaluate/produce_report/delegate/collect rules removed. | 005 |
+| 1.5 | Tool routing priority (AB > ctx_* > bash) | **[DONE]** | AGENTS.md §Tool routing exists with priority list | 001 |
+| 1.6 | Authority boundaries (4-layer table) | **[DONE]** | AGENTS.md §Authority boundaries exists | 001 |
+| 1.7 | Conflict resolution hierarchy | **[DONE]** | AGENTS.md §Conflict resolution exists with 4-level order | 001 |
+| 1.8 | Memory save triggers (6-item checklist) | **[DONE]** | AGENTS.md §Memory exists with mandatory save checklist | 001 |
+| 1.9 | Subagent delegation rules | **[DONE]** | AGENTS.md §Subagents exists with worker/scout/reviewer/researcher | 001 |
+| 1.10 | Safety rules (secrets, destructive ops) | **[DONE]** | AGENTS.md §Safety exists with 3 rules | 001 |
+| 1.11 | Task completion checklist | **[DONE]** | AGENTS.md §Task Completion exists | 001 |
+
+### 2. routing-hooks extension (`template/agent/extensions/routing-hooks/index.ts`)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 2.1 | Layer 1: Safety gate — missing referent + mutating tool | **[DONE]** | MUTATING_AGENTBRIDGE_TOOLS + hasMissingReferent check exists | 001 |
+| 2.2 | Layer 2: Phase-boundary AB tool filtering | **[DONE]** | PHASE_TOOLS per ADR-005: 6 phases (explore/decide/implement/validate/handoff/archive). evaluate removed, archive added. | 005 |
+| 2.3 | Layer 2 update: remove evaluate from Phase type, add archive | **[DONE]** | Phase type aligned with ADR-005: explore | decide | implement | validate | handoff | archive. | 005 |
+| 2.4 | Layer 2 update: merge evaluate tools into validate, add archive PHASE_TOOLS | **[DONE]** | evaluate PHASE_TOOLS removed. validate + archive both in PHASE_TOOLS per ADR-005. | 005 |
+| 2.5 | Layer 3: Bash blocking (11 rules) | **[DONE]** | BASH_BLOCK array with grep/find/cat/head/tail/ls/curl/ps/du/mv/sed | 001 |
+| 2.6 | Phase-aware steer: grep uses phase-aware function | **[DONE]** | grep steer is SteerFn | 001 |
+| 2.7 | Phase-aware steer: mv uses phase-aware function | **[DONE]** | mv steer is SteerFn | 001 |
+| 2.8 | Phase-aware steer: sed uses phase-aware function | **[DONE]** | sed steer is SteerFn | 001 |
+| 2.9 | Phase-aware steer: find uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.10 | Phase-aware steer: cat uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.11 | Phase-aware steer: head uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.12 | Phase-aware steer: tail uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.13 | Phase-aware steer: ls uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.14 | Phase-aware steer: curl uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.15 | Phase-aware steer: ps uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.16 | Phase-aware steer: du uses phase-aware function | **[DEFERRED]** | Per user — not blocking ADR-005. | 002 |
+| 2.17 | Read-before-edit enforcement | **[DONE]** | readPaths set + edit block without prior read() | 001 |
+| 2.18 | AGENTS.md edit gating | **[DONE]** | Blocks edits not explicitly authorized | 001 |
+
+### 3. agentbridge-router extension (`template/agent/extensions/agentbridge-router/index.ts`)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 3.1 | Unified `agentbridge` tool | **[DONE]** | Auto-routes to correct IntelliJ project | 001 |
+| 3.2 | `agentbridge_scan` tool | **[DONE]** | Port scan + config write + validation | 001 |
+| 3.3 | `/agentbridge-scan` slash command | **[DONE]** | With UI notification + extension reload | 001 |
+| 3.4 | Port scanning (8642-8662) | **[DONE]** | Concurrent scan with project path matching | 001 |
+| 3.5 | Config writer (.pi/mcp.json) | **[DONE]** | Single entry with excludeTools from YAML | 001 |
+| 3.6 | excludeTools loading from YAML | **[DONE]** | Reads agentbridge_tools.yaml for disabled tools | 001 |
+| 3.7 | promptGuidelines with fallback chain | **[DONE]** | Injected into system prompt for every agentbridge call | 001 |
+
+### 4. BM25S pre-filter (`scripts/tool_routing/`)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 4.1 | Phase 1: Build/regenerate BM25S index from tools.yaml | **[DONE]** | Auto-detect in bm25s_query.py. Checks for pre-built index, loads if fresh, builds+saves at runtime if stale/missing. Pickle format. | 006 |
+| 4.2 | Phase 2: Query script (bm25s_query.py) | **[DONE]** | bm25s_query.py with --phase, --k, --scores flags. Returns JSON top-k | 001 |
+| 4.3 | Phase 2: Phase-aware filtering on query | **[DONE]** | --phase arg filters tools by purpose tags before scoring | 001 |
+| 4.4 | Phase 3: Pi extension hook for BM25S suggestions | **[DONE]** | `template/agent/extensions/bm25s-router/index.ts` — standalone extension. Steer injection on mismatch. Just warn, no blocking. Phase-aware, cached per task. | 006 |
+| 4.5 | Phase 3: Confidence bands (high/medium/low) | **[DONE]** | Score threshold (MIN_SCORE=0.5) in bm25s-router extension + bm25s_query.py. Tools below 0.5 excluded from suggestions. Reduces noise. | 006 |
+| 4.6 | Phase 3: Always-on tool bypass | **[DONE]** | ALWAYS_ON_TOOLS set in bm25s-router (agentbridge_scan). Non-AB tools (mem_save, ctx_search, read/edit/write) inherently bypassed since extension only intercepts agentbridge calls. | 002 |
+| 4.7 | Phase 4: Online learning | **[DONE]** | corrections.jsonl journal (append-only JSONL). bm25s_query.py: load_corrections(), build_synthetic_docs(), accuracy_score() guard, --apply-corrections, --corrections-stats flags. Extension: writeCorrection() on steer, --apply-corrections passed when corrections exist, /bm25s-stats command. Min 3 corrections per tool, max 5 synthetic docs per tool. Accuracy regression auto-skips. | 006 |
+| 4.8 | Python dependency management | **[DONE]** | requirements.txt created: bm25s>=0.3.9, vrraj-bm25s-retriever>=1.0.2, PyYAML>=6.0 | 002 |
+| 4.9 | Remap tools.yaml evaluate→validate | **[DONE]** | tools.yaml purposes updated. evaluate removed from 4 tools. bm25s_query.py --phase help updated. | 005 |
+
+### 5. Documentation
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 5.1 | Update docs/project_overview.yaml to point to ROADMAP.md | **[DONE]** | project_overview.yaml now references plans/automatic_tool_routing/ROADMAP.md. Archived entries marked. | 001 |
+| 5.2 | Archive plans/tool_routing.md to plans/archived/ | **[DONE]** | Already archived before ADR-001 was written. File exists at plans/archived/tool_routing.md. | 001 |
+| 5.3 | Update plans/more_explicit_tool_routing.md | **[DONE]** | References updated: plans/tool_routing.md → plans/archived/tool_routing.md, plans/tool_routing/ → plans/automatic_tool_routing/ | 001 |
+| 5.4 | Audit docs/governed-routing-guide.md for consistency | **[DONE]** | Phase table: evaluate→archive removed. Task chains: code_review→explore→validate, research→explore→validate, delegate→explore→implement. Transition rules: added any→explore, validate→archive. Added archive phase declaration example. | 002 |
+| 5.5 | Audit docs/configuring_and_extending_pi.md | **[DONE]** | Added Built-in Routing Extensions section: routing-hooks, agentbridge-router, bm25s-router with descriptions and auto-install info. | 002 |
+
+### 6. Testing & verification
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 6.1 | routing-hooks unit tests | **[TODO]** | Test file exists in extension dir | 002 |
+| 6.2 | agentbridge-router unit tests | **[TODO]** | Test file exists in extension dir | 002 |
+| 6.3 | BM25S integration test | **[TODO]** | CI check runs bm25s_query.py against known queries | 002 |
+| 6.4 | End-to-end: task → phase → tool → execution | **[TODO]** | Integration test covering full routing pipeline | 002 |
+| 6.5 | install-pi wiring of extensions | **[DONE]** | bin/install-pi copies template/agent/extensions/* to ~/.pi/agent/ | 001 |
+| 6.6 | Verification pass (ADR-004) | **[IN PROGRESS]** | Partial pass complete. ADR-005 alignment items fixed. Still TODO: 4.1, 4.4-4.8, 5.2-5.5, 6.1-6.4. | 004 |
+
+## Verification Status
+
+Per ADR-004, a verification pass must be run after all spokes are complete
+but before implementation work begins. Status: **[PENDING]** .
+
+The verification pass will:
+1. Check every **[TODO]** task against `template/agent/` and `scripts/`
+2. Mark matching tasks **[DONE]** if correct, file sub-tasks if mismatched
+3. Update this action register in place
+4. No spec changes during verification — file open questions instead
+
+## File Layout
+
+```
+plans/automatic_tool_routing/
+  ROADMAP.md                  -- This file (hub)
+  spoke-phase-model.md        -- Phase definitions, transitions, allowlist gaps
+  spoke-bm25s-rollout.md      -- BM25S 4-phase implementation
+  spoke-experiments.md        -- 4 validation experiments
+  adrs/
+    ADR-000-template.md       -- Template for all future ADRs
+    ADR-001-organizational-structure.md
+    ADR-002-task-status-classification.md
+    ADR-003-governance-thresholds.md
+    ADR-004-verification-pass.md
+    ADR-005-phase-vocabulary.md
+    ADR-006-bm25s-search-method.md
+    ADR-007-pi-tool-router-wontdo.md
+```

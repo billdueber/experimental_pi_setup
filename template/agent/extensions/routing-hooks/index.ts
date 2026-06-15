@@ -15,15 +15,15 @@ import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 
 // ── Phase vocabulary ───────────────────────────────────────────
 
-type Phase = "explore" | "decide" | "implement" | "validate" | "evaluate" | "handoff";
+type Phase = "explore" | "decide" | "implement" | "validate" | "handoff" | "archive";
 
 const PHASE_PATTERNS: Array<{ phase: Phase; re: RegExp }> = [
   { phase: "explore",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*explore\b/i },
   { phase: "decide",    re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*decide\b/i },
   { phase: "implement", re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*implement\b/i },
   { phase: "validate",  re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*validate\b/i },
-  { phase: "evaluate",  re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*evaluate\b/i },
   { phase: "handoff",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*handoff\b/i },
+  { phase: "archive",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*archive\b/i },
 ];
 
 // ── Safety gate: vague referents + mutating tools ──────────────
@@ -66,11 +66,8 @@ const PHASE_TOOLS: Record<Phase, Set<string>> = {
     "get_coverage", "build_project", "read_build_output",
     "git_diff", "git_status",
   ]),
-  evaluate: new Set([
-    "get_compilation_errors", "get_problems", "get_highlights",
-    "get_coverage",
-  ]),
-  handoff: new Set([]),  // no agentbridge tools in handoff — only mem_session_summary
+  handoff: new Set([]),  // no agentbridge tools in handoff
+  archive: new Set([]),  // no agentbridge tools in archive
 };
 
 // ── Bash blocking rules ────────────────────────────────────────

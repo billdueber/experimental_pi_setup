@@ -1,0 +1,285 @@
+/**
+ * bm25s-router — Lexical pre-filter for agentbridge tool selection.
+ *
+ * Intercepts agentbridge tool calls, queries BM25S with the agent's
+ * current task, and injects a steer message with top-k tool candidates
+ * when the agent picks a tool outside the recommended set.
+ *
+ * Phase 4: Online learning — records corrections when agent ignores
+ * BM25S recommendations. Passes --apply-corrections to bm25s_query.py
+ * on startup if corrections exist, enabling correction-boosted index.
+ *
+ * Architecture: standalone extension (not merged into routing-hooks).
+ * Phase detection duplicated from routing-hooks (15 lines, pure regex).
+ * Task intent extracted from last assistant message (user message fallback).
+ * Results cached per task — no re-query for same task across multiple tools.
+ *
+ * WARN only — never blocks tool calls.
+ *
+ * See ADR-006 for design rationale, ADR-005 for phase vocabulary.
+ */
+
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { execSync } from "node:child_process";
+import * as path from "node:path";
+import * as os from "node:os";
+import * as fs from "node:fs";
+
+// ── Phase vocabulary (duplicated from routing-hooks per ADR-005) ──
+
+type Phase = "explore" | "decide" | "implement" | "validate" | "handoff" | "archive";
+
+const PHASE_PATTERNS: Array<{ phase: Phase; re: RegExp }> = [
+  { phase: "explore",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*explore\b/i },
+  { phase: "decide",    re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*decide\b/i },
+  { phase: "implement", re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*implement\b/i },
+  { phase: "validate",  re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*validate\b/i },
+  { phase: "handoff",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*handoff\b/i },
+  { phase: "archive",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*archive\b/i },
+];
+
+/** Scan recent conversation for the agent's declared phase. */
+function detectPhase(entries: any[]): Phase | null {
+  let scanned = 0;
+  for (let i = entries.length - 1; i >= 0 && scanned < 10; i--) {
+    const e = entries[i];
+    if (e.type === "message" && e.role === "assistant") {
+      scanned++;
+      const text: string = e.content ?? "";
+      for (const { phase, re } of PHASE_PATTERNS) {
+        if (re.test(text)) return phase;
+      }
+    }
+  }
+  return null;
+}
+
+// ── Task extraction ─────────────────────────────────────────────
+
+/** Extract a query string from the last assistant or user message. */
+function extractTask(entries: any[]): string | null {
+  let lastAssistant: string | null = null;
+  let lastUser: string | null = null;
+
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.type === "message" && e.role === "assistant" && !lastAssistant) {
+      lastAssistant = e.content ?? null;
+    }
+    if (e.type === "message" && e.role === "user" && !lastUser) {
+      lastUser = e.content ?? null;
+    }
+    if (lastAssistant && lastUser) break;
+  }
+
+  // Prefer assistant message — agent describes intent before calling tools
+  if (lastAssistant && lastAssistant.length > 10) return lastAssistant.trim();
+  // Fallback to user message
+  if (lastUser && lastUser.length > 10) return lastUser.trim();
+  return null;
+}
+
+/** Check if a task string contains enough substance to query. */
+function isValidTask(task: string): boolean {
+  if (task.length < 5) return false;
+  // Skip messages that are just acknowledgments or empty tool outputs
+  const skipRe = /^(ok|okay|sure|done|yes|no|got it|let me|i'll|here'?s)/i;
+  if (skipRe.test(task.trim())) return false;
+  return true;
+}
+
+// ── Always-on bypass ────────────────────────────────────────────
+
+/** Tools that bypass BM25S filtering entirely — never queried, never steered.
+ *  These are recovery/critical tools needed regardless of task context.
+ *  Only AB tools are intercepted by this extension, so non-AB tools
+ *  (mem_save, ctx_search, read/edit/write) are inherently bypassed. */
+const ALWAYS_ON_TOOLS: Set<string> = new Set([
+  "agentbridge_scan",
+]);
+
+// ── BM25S query ─────────────────────────────────────────────────
+
+interface Bm25sEntry {
+  tool: string;
+  purposes?: string[];
+  score?: number;
+}
+
+/** Default minimum softmax score threshold. Tools below this are excluded. */
+const MIN_SCORE = 0.5;
+
+/** Path to bm25s_query.py in the installed pi agent directory. */
+function scriptPath(): string {
+  return path.join(os.homedir(), ".pi", "agent", "scripts", "tool_routing", "bm25s_query.py");
+}
+
+/** Path to corrections.jsonl correction journal. */
+function correctionsPath(): string {
+  return path.join(os.homedir(), ".pi", "agent", "scripts", "tool_routing", "corrections.jsonl");
+}
+
+/** Check if corrections file exists with content. */
+function hasCorrections(): boolean {
+  const cp = correctionsPath();
+  try {
+    const st = fs.statSync(cp);
+    return st.size > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Write a correction entry to corrections.jsonl (append). */
+function writeCorrection(task: string, phase: Phase | null, recommended: string[], chosen: string): void {
+  const cp = correctionsPath();
+  try {
+    const dir = path.dirname(cp);
+    fs.mkdirSync(dir, { recursive: true });
+    const entry = JSON.stringify({
+      timestamp: new Date().toISOString(),
+      task,
+      phase,
+      recommended,
+      chosen,
+    });
+    fs.appendFileSync(cp, entry + "\n", "utf-8");
+  } catch {
+    // Non-fatal — correction recording is best-effort
+  }
+}
+
+/** Spawn bm25s_query.py and return top-k tool names with score threshold. */
+function queryBM25S(task: string, phase: Phase | null, k: number = 5): string[] {
+  const script = scriptPath();
+  if (!fs.existsSync(script)) {
+    // Script not installed — skip silently
+    return [];
+  }
+
+  const phaseArg = phase ? `--phase ${phase}` : "";
+  const correctionsArg = hasCorrections() ? "--apply-corrections" : "";
+  const cmd = `python3 "${script}" "${task.replace(/"/g, '\\"')}" ${phaseArg} --k ${k} --scores --min-score ${MIN_SCORE} ${correctionsArg} 2>/dev/null`;
+
+  try {
+    const output = execSync(cmd, { encoding: "utf-8", timeout: 10_000, maxBuffer: 16 * 1024 });
+    const data: Bm25sEntry[] = JSON.parse(output.trim());
+    // Already filtered by min-score on the Python side; just extract names.
+    return data.map((d) => d.tool);
+  } catch {
+    return [];
+  }
+}
+
+/** Spawn bm25s_query.py in corrections-stats mode and return parsed JSON. */
+function queryCorrectionsStats(): any {
+  const script = scriptPath();
+  if (!fs.existsSync(script)) return null;
+
+  try {
+    const cmd = `python3 "${script}" "" --corrections-stats 2>/dev/null`;
+    const output = execSync(cmd, { encoding: "utf-8", timeout: 10_000, maxBuffer: 16 * 1024 });
+    return JSON.parse(output.trim());
+  } catch {
+    return null;
+  }
+}
+
+// ── Extension ───────────────────────────────────────────────────
+
+export default function bm25sRouter(pi: ExtensionAPI) {
+  let lastQueryTask: string | null = null;
+  let lastCandidates: string[] = [];
+  let totalQueriesSkipped = 0;
+  let totalHintsInjected = 0;
+  let totalCorrectionsWritten = 0;
+
+  // ── Slash command: /bm25s-stats ──
+  pi.registerCommand({
+    name: "bm25s-stats",
+    description: "Show BM25S router statistics: correction count, accuracy, per-tool breakdown",
+    async handler(ctx) {
+      const stats = queryCorrectionsStats();
+      const lines: string[] = [
+        `Queries skipped: ${totalQueriesSkipped}`,
+        `Hints injected: ${totalHintsInjected}`,
+        `Corrections written: ${totalCorrectionsWritten}`,
+      ];
+      if (stats && stats.total_corrections > 0) {
+        lines.push(`Total corrections in journal: ${stats.total_corrections}`);
+        if (stats.accuracy_baseline !== undefined) {
+          lines.push(`Accuracy (baseline): ${(stats.accuracy_baseline * 100).toFixed(1)}%`);
+        }
+        if (stats.accuracy_boosted !== undefined) {
+          lines.push(`Accuracy (correction-boosted): ${(stats.accuracy_boosted * 100).toFixed(1)}%`);
+        }
+        // Per-tool breakdown
+        const toolLines: string[] = [];
+        for (const [toolName, info] of Object.entries(stats.tools as Record<string, { count: number }>)) {
+          toolLines.push(`  ${toolName}: ${info.count} corrections`);
+        }
+        if (toolLines.length > 0) {
+          lines.push(`Per-tool corrections:\n${toolLines.join("\n")}`);
+        }
+      } else {
+        lines.push("No corrections recorded yet.");
+      }
+
+      await ctx.sendMessage({
+        content: `[bm25s-router stats]\n${lines.join("\n")}`,
+      });
+    },
+  });
+
+  // ── Tool_call handler ──
+  pi.on("tool_call", async (event, ctx) => {
+    // Only intercept agentbridge tool calls
+    if (event.toolName !== "agentbridge") return;
+
+    const tool = (event.input as any).tool as string;
+    if (!tool) return;
+
+    // Always-on tools bypass all BM25S filtering
+    if (ALWAYS_ON_TOOLS.has(tool)) return;
+
+    const entries = ctx.sessionManager.getEntries();
+    const task = extractTask(entries);
+
+    if (!task || !isValidTask(task)) {
+      totalQueriesSkipped++;
+      return;
+    }
+
+    // Cache: only re-query when the agent says something new
+    if (task !== lastQueryTask) {
+      const phase = detectPhase(entries);
+      lastCandidates = queryBM25S(task, phase);
+      lastQueryTask = task;
+    }
+
+    // If no candidates returned (script missing, error, etc.), skip
+    if (lastCandidates.length === 0) return;
+
+    // If the chosen tool is in the top-k, no steer needed
+    if (lastCandidates.includes(tool)) return;
+
+    // Warn only — never block. Agent picked a tool outside the recommended set.
+    totalHintsInjected++;
+    const snippet = task.length > 80 ? task.slice(0, 80) + "..." : task;
+    pi.sendMessage(
+      {
+        customType: "bm25s-hint",
+        content:
+          `[bm25s-router] For "${snippet}" consider: ${lastCandidates.join(", ")}.` +
+          ` (chose: ${tool})`,
+        display: "hidden",
+      },
+      { deliverAs: "steer" }
+    );
+
+    // Record correction — this (task, chosen_tool) pair will boost future indices
+    const phase = detectPhase(entries);
+    writeCorrection(task, phase, lastCandidates, tool);
+    totalCorrectionsWritten++;
+  });
+}

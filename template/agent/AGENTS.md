@@ -23,11 +23,11 @@ unless evidence justifies a deviation.
 | bug_fix | explore -> decide -> implement -> validate |
 | feature_impl | explore -> decide -> implement -> validate |
 | refactor | explore -> decide -> implement -> validate |
-| code_review | explore -> evaluate -> produce_report |
-| research | explore -> produce_report |
+| code_review | explore -> validate |
+| research | explore -> validate |
 | config_change | explore -> decide -> implement -> validate |
 | debug_test | explore -> decide -> implement -> validate |
-| delegate | explore -> delegate -> collect |
+| delegate | explore -> implement |
 
 ## Phase definitions
 
@@ -37,13 +37,9 @@ Before selecting tools, determine the current phase.
 |-------|---------|-----------|--------------|
 | **explore** | Gather context, inspect, map structure | ctx_overview -> agentbridge(find_references, get_type_hierarchy, get_call_hierarchy) -> ctx_execute_file (analyze, don't pollute context) | -- |
 | **decide** | Choose direction, classify risks, lock scope | ctx_callgraph -> agentbridge(get_type_hierarchy) -> mem_save (record decisions) | Target is context-inferred ("this", "the previous conclusion"); impact scope unknown; assumptions carrying the plan |
-| **implement** | Edit files, execute bounded changes | agentbridge(refactor, edit_text, replace_symbol_body, insert_before/after_symbol) -> agentbridge(optimize_imports, format_code). Fallback: read+edit chain. | Target missing or ambiguous; no approval for destructive changes; phase not yet decided |
-| **validate** | Compile, test, inspect regressions | agentbridge(get_compilation_errors) -> agentbridge(run_tests). Fallback: ctx_execute("npm run build/test"). | -- |
-| **evaluate** | Assess quality, correctness, security | agentbridge(get_compilation_errors, get_problems) -> ctx_review -> ctx_smells | -- |
-| **produce_report** | Synthesize findings | ctx_execute (aggregate data) -> write/edit. No fixed chain. | -- |
+| **implement** | Edit files, execute bounded changes. Includes subagent delegation + collection for multi-component work. | agentbridge(refactor, edit_text, replace_symbol_body, insert_before/after_symbol) -> agentbridge(optimize_imports, format_code). Fallback: read+edit chain. For multi-component: subagent(agent:"worker"). | Target missing or ambiguous; no approval for destructive changes; phase not yet decided |
+| **validate** | Test, compile, inspect quality, produce report. Includes quality assessment (compilation errors, problems, highlights, coverage) and report writing (ctx_execute aggregate -> write). | agentbridge(get_compilation_errors) -> agentbridge(run_tests). For quality: ctx_review -> ctx_smells. For report: ctx_execute(aggregate) -> write/edit. Fallback: ctx_execute("npm run build/test"). | -- |
 | **handoff** | Compress status for next session or worker | mem_session_summary -> ctx_search | -- |
-| **delegate** | Subdivide work across subagents | subagent(agent:"worker"/"scout"/"reviewer", task:"...") | -- |
-| **collect** | Gather subagent results | read/ctx_execute on subagent outputs -> mem_save (key findings) | -- |
 | **archive** | Close out when complete | mem_session_summary -> mem_session_end | -- |
 
 **Transition rules**:
@@ -51,6 +47,7 @@ Before selecting tools, determine the current phase.
 - decide -> implement: blocked when target is ambiguous or only context-inferred.
   Stop: name the missing object. Do not implement against "the previous conclusion."
 - implement -> validate: allowed as soon as there is a meaningful artifact to check
+- any -> explore: new information invalidates current understanding
 - validate -> handoff: use when pausing, context is long, or another window continues
 - validate -> archive: use when the requested goal is complete enough to stop
 

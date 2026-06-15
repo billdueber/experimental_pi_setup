@@ -1,0 +1,9 @@
+{
+  "name": "bm25s-router",
+  "version": "1.0.0",
+  "description": "BM25S lexical pre-filter for agentbridge tool selection. Intercepts agentbridge calls and injects top-k tool suggestions.",
+  "main": "index.ts",
+  "pi": {
+    "extensions": ["./index.ts"]
+  }
+}

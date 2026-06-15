@@ -27,6 +27,7 @@ Phase: decide — I'm choosing between JWT and session-based auth
 Phase: implement — I'm editing auth middleware
 Phase: validate — I'm running tests after the change
 Phase: handoff — I'm saving context for the next session
+Phase: archive — I'm closing out this work, done
 ```
 
 The agent will declare its phase in responses. The hooks read these
@@ -40,16 +41,19 @@ declarations and enforce phase boundaries automatically.
 | **decide** | Compare options, check type hierarchies, record decisions | Editing before direction is chosen |
 | **implement** | Edit files, refactor, rename, insert code, format, optimize imports | Exploring new areas without declaring phase change |
 | **validate** | Compile, run tests, check coverage, inspect regressions | New edits during validation |
-| **evaluate** | Assess code quality, security, correctness | New edits during evaluation |
+| **validate** | Compile, run tests, check coverage, inspect regressions. Also: code review reporting, research synthesis | New edits during validation |
 | **handoff** | Save session, compress context | Any tool calls — handoff is for state preservation only |
+| **archive** | Close out when complete, save session summary | Implement or validate after completion |
 
 ### Phase transition rules
 
+- any -> explore: always allowed — start fresh understanding
 - explore -> decide: allowed when you understand the code well enough
 - decide -> implement: **blocked** when your target is vague
   ("the previous conclusion", "just do this"). Name the file or symbol.
 - implement -> validate: allowed as soon as there's code to check
-- validate -> handoff: use when pausing or handing to another session
+- validate -> handoff: use when pausing, context is long, or handing to another session
+- validate -> archive: use when the goal is complete enough to stop
 
 ## What happens when rules fire
 
@@ -104,11 +108,11 @@ The system recognizes these task types and suggests phase chains:
 | bug_fix | explore -> decide -> implement -> validate | "Login times out after 30s" |
 | feature_impl | explore -> decide -> implement -> validate | "Add OAuth login flow" |
 | refactor | explore -> decide -> implement -> validate | "Split this 800-line module" |
-| code_review | explore -> evaluate -> produce_report | "Review this PR for security" |
-| research | explore -> produce_report | "How does the caching layer work?" |
+| code_review | explore -> validate | "Review this PR for security" |
+| research | explore -> validate | "How does the caching layer work?" |
 | config_change | explore -> decide -> implement -> validate | "Update ESLint config" |
 | debug_test | explore -> decide -> implement -> validate | "Fix the flaky payment test" |
-| delegate | explore -> delegate -> collect | "Review all 12 auth files" |
+| delegate | explore -> implement | "Review all 12 auth files" |
 
 ## Available tools by phase
 

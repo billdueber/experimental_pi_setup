@@ -145,15 +145,47 @@ plans:
 
   - path: plans/tool_routing.md
     purpose: "Master plan for task/purpose/intent-based tool routing"
-    status: ACTIVE - contains 3-layer architecture, 37-row collision table, research sources
+    status: ARCHIVED - superseded by plans/automatic_tool_routing/ROADMAP.md
 
   - path: plans/tool_routing/findings.md
     purpose: "Research findings - patterns from 9 external repos, implementation recommendations"
-    status: CURRENT - supports tool_routing.md
+    status: ARCHIVED - superseded by plans/automatic_tool_routing/ROADMAP.md
 
   - path: plans/tool_routing/prefilter_spec.md
     purpose: "BM25S pre-filter design spec - lexical routing for tool selection"
-    status: CURRENT - supports tool_routing.md
+    status: ARCHIVED - superseded by plans/automatic_tool_routing/ROADMAP.md
+
+  - path: plans/automatic_tool_routing/ROADMAP.md
+    purpose: "Hub entry point - vocabulary, architecture, master action register, ADR index, spoke links"
+    status: CURRENT
+
+  - path: plans/automatic_tool_routing/spoke-phase-model.md
+    purpose: "Phase model deep-dive - definitions, transitions, tool allowlists, routing-hooks coverage gaps"
+    status: CURRENT
+
+  - path: plans/automatic_tool_routing/spoke-bm25s-rollout.md
+    purpose: "BM25S pre-filter implementation - 4-phase rollout plan, index gen, extension hook, online learning"
+    status: CURRENT
+
+  - path: plans/automatic_tool_routing/spoke-experiments.md
+    purpose: "4 validation experiments - phase chains, detection signals, steer effectiveness"
+    status: CURRENT
+
+  - path: plans/automatic_tool_routing/adrs/ADR-001-organizational-structure.md
+    purpose: "Hub-and-spoke organization decision"
+    status: ACCEPTED
+
+  - path: plans/automatic_tool_routing/adrs/ADR-002-task-status-classification.md
+    purpose: "Task status triage: DONE/TODO/WONTDO, no PARTIAL"
+    status: ACCEPTED
+
+  - path: plans/automatic_tool_routing/adrs/ADR-003-governance-thresholds.md
+    purpose: "File count, size, and ADR granularity rules"
+    status: ACCEPTED
+
+  - path: plans/automatic_tool_routing/adrs/ADR-004-verification-pass.md
+    purpose: "Verification pass audit against template/agent/ and scripts/"
+    status: ACCEPTED
 
   - path: plans/acp_question_plan.md
     purpose: "ACP elicitation implementation plan"
@@ -225,6 +257,7 @@ status:
     - agentbridge_integration_documented: "Full setup guide in docs/agentbridge-integration.md"
 
   in_progress:
+    - automatic_tool_routing_roadmap: "Hub-and-spoke structure created in plans/automatic_tool_routing/"
     - acp_question_detection: "Simplified prompt-based approach in acp_question_no_elicitation.md"
     - agentbridge_auto_setup: "Plan exists in agentbridge_plan.yaml, extension not implemented"
 

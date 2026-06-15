@@ -22,7 +22,7 @@ This document defines all three layers and their routing rules.
 
 ## How to save research
 
-Research artifacts go into `plans/tool_routing/`. Create whatever
+Research artifacts went into `plans/tool_routing/` (now archived at `plans/archived/tool_routing.md`). The active plan hub is `plans/automatic_tool_routing/`.
 intermediary and final documents are needed to capture the research
 and recommendations. Format, tone, and length are at the discretion
 of the researching agent.
@@ -61,7 +61,7 @@ unless noted.
 - **routing-hooks** (template/agent/extensions/routing-hooks/):
   Blocks bash grep/find/cat/head/tail/ls/curl/ps/du and steers toward
   ctx_execute or agentbridge. Enforces read-before-edit.
-- **tool_routing.md** (plans/tool_routing.md): Existing priority tables
+- **tool_routing.md** (plans/archived/tool_routing.md): Existing priority tables
   and collision resolution. This document extends it, not replaces it.
 
 ## Note on rtk-optimizer
@@ -218,7 +218,7 @@ this stack (training, fine-tuning, external scoring services).
 | microresolve | https://github.com/gladius/microresolve | Rust/Python/Node library | Sub-millisecond intent classification, System-1 relay, online learning |
 | agent-tool-router | https://github.com/dalek-ai/agent-tool-router | Python SDK | Centroid retrieval, Markov-2 history rerank, 14K-trace training dataset |
 | lazy-tool | https://github.com/unabused-wichita77/lazy-tool | Go CLI | Local MCP tool discovery, search-before-invoke, prompt trimming |
-| tool_routing.md | plans/tool_routing.md | Local | Existing priority tables, collision resolution |
+| tool_routing.md | plans/archived/tool_routing.md | Local | Existing priority tables, collision resolution |
 
 **Validation**: For each external repo, verify it exists before treating
 it as authoritative. If 404 or empty, discard and proceed. Do not invent
@@ -405,7 +405,7 @@ is required.
 
 ### Step 7: Write findings and recommendations
 
-Output goes into `plans/tool_routing/`. No prescribed format. The
+Output goes into `plans/automatic_tool_routing/` (previously `plans/tool_routing/` — now archived). No prescribed format. The
 researching agent produces whatever documents best capture the
 findings and implementation recommendations.
 
@@ -424,7 +424,7 @@ followed rules.
 | Purpose chain compliance | Unknown | > 70% of tasks follow the expected purpose sequence | Manual review of 5 sessions |
 | Agentbridge usage when available | Unknown | > 80% of eligible intents | Count agentbridge vs fallback calls |
 | ctx_execute usage for data processing | Unknown | > 90% of JSON/YAML/log tasks | Count ctx_execute+jq/yq vs bash jq |
-| Always-on token footprint | ~9,900 B (tool_routing.md estimate) | < 3,000 B | get_context_usage after implementation |
+| Always-on token footprint | ~9,900 B (archived tool_routing.md estimate) | < 3,000 B | get_context_usage after implementation |
 
 **Measurement protocol**: Run 5 sessions with the same task mix
 (small feature, bug fix, code review, research, refactor) before

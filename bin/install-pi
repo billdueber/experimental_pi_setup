@@ -360,26 +360,24 @@ for pkg in "${PACKAGES[@]}"; do
   fi
 done
 
-# ===========================================================================
-# Support tools for pi-agent-browser-native
-# Needs agent-browser and ffmpeg
-# ==========================================================================
-if ! command -v agent-browser &>/dev/null; then
-  warn "agent-browser not found. Installing."
-  npm install -g agent-browser
-  ok "Installed agent-browser $(agent-browser --version 2>&1)"
-  log "Downloading browser binary (this may take a few minutes)..."
-  agent-browser install
-  ok "Installed agent-browser native dependencies"
+# ============================================================================
+# Copy utils direcotry contents
+#===========================================================================
+log "Copying utils directory contents..."
+UTILS_SRC="$TEMPLATE_DIR/utils"
+UTILS_DEST="$PI_AGENT_DIR/utils"
+if [[ -d "$UTILS_SRC" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would copy utils from $UTILS_SRC to $UTILS_DEST"
+  else
+    mkdir -p "$UTILS_DEST"
+    cp -r "$UTILS_SRC/"* "$UTILS_DEST/"
+    ok "Utils copied to $UTILS_DEST/"
+  fi
 else
-  ok "agent-browser $(agent-browser --version 2>&1)"
+  warn "No utils directory found at $UTILS_SRC"
 fi
-if ! command -v ffmpeg &>/dev/null; then
-  warn "ffmpeg not found. pi-agent-browser-native may not work properly."
-  MISSING_BREW+=(ffmpeg)
-else
-  ok "ffmpeg $(ffmpeg -version | head -n 1)"
-fi
+
 
 # ============================================================================
 # Provider Configuration
@@ -541,24 +539,6 @@ else
   ok "Agent directories: $PI_AGENT_DIR/{skills,extensions}"
 fi
 
-# =============================================================================
-# Other random configuration files (e.g. for extensions)
-# =============================================================================
-#
-#log "Installing whatever .json config files are in the template..."
-#cp $TEMPLATE_DIR/*.json "$PI_AGENT_DIR/" 2>/dev/null || true
-#ok "Copied additional config files from template to $PI_AGENT_DIR/"
-#
-#log "Adding pre-configurted AgentBridge tools list to $PI_AGENT_DIR/agentbridge_tools.yaml..."
-#if [[ -f "$PI_AGENT_DIR/agentbridge_tools.yaml" && "$FORCE" == "false" ]]; then
-#  warn "agentbridge_tools.yaml already exists: $PI_AGENT_DIR/agentbridge_tools.yaml"
-#  warn "Use --force to overwrite, or merge manually."
-#else
-#  cp "$TEMPLATE_DIR/agentbridge_tools.yaml" "$PI_AGENT_DIR/agentbridge_tools.yaml" 2>/dev/null || warn "Failed to copy agentbridge_tools.yaml"
-#  ok "AgentBridge tools configuration installed"
-#fi
-
-
 
 # ============================================================================
 # Install Extensions
@@ -591,6 +571,15 @@ if [[ -d "$EXTENSIONS_SRC" ]]; then
       log "Copying $ext_dir to $EXTENSIONS_DIR/$ext_name"
       cp -r "$ext_dir" "$EXTENSIONS_DIR/$ext_name"
       ok "Extension: $ext_name"
+    done
+    
+    # Copy standalone .ts files at root level (shared modules like routing-logger)
+    for ext_file in "$EXTENSIONS_SRC"/*.ts; do
+      [[ -f "$ext_file" ]] || continue
+      file_name="$(basename "$ext_file")"
+      log "Copying shared module $file_name to $EXTENSIONS_DIR/$file_name"
+      cp "$ext_file" "$EXTENSIONS_DIR/$file_name"
+      ok "Shared module: $file_name"
     done
   fi
 else

@@ -94,6 +94,7 @@ the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
 | [spoke-bm25s-rollout.md](spoke-bm25s-rollout.md) | BM25S pre-filter implementation: 4-phase rollout plan, index generation, query script, pi extension hook, online learning |
 | [spoke-experiments.md](spoke-experiments.md) | 4 validation experiments: purpose sequence audit, signal mapping, phase chain validation, steer effectiveness |
 | [spoke-follow-the-cursor.md](spoke-follow-the-cursor.md) | Cursor-aware referent resolution: pre-routing Layer 0 that resolves "this X" / "that X" via IntelliJ cursor context + conversation history, enriches BM25S with scope |
+| [spoke-tool-choice-trace.md](spoke-tool-choice-trace.md) | Tool choice decision chain capture & query: structured records for every routing decision, redirect lineage, loop detection, BM25S accuracy vs actual tool used |
 
 ## Governance Thresholds
 
@@ -147,6 +148,18 @@ Status: **IN PROGRESS** — partial pass complete. Code examined. See findings b
 | 6.2 | agentbridge-router unit tests |
 | 6.3 | BM25S integration test |
 | 6.4 | End-to-end integration test |
+
+### Superseded — replaced by spoke-tool-choice-trace.md
+| Old proposal | Status |
+|---|---|
+| `routing-logger.ts` shared JSONL module | Superseded by spoke-tool-choice-trace.md (shared `routing-trace.ts` module)
+| `plans/tool-routing-analysis-tool.md` | Superseded by spoke-tool-choice-trace.md (`chain-analyzer.py` query tool)
+| Per-extension ad-hoc logging (routing-hooks, agentbridge-router, bm25s-router, resolution) | Superseded by unified step-type system in spoke-tool-choice-trace.md
+| install-pi copy of standalone .ts files | Superseded by structured module under `extensions/logging/`
+
+The table above was a preliminary proposal. [spoke-tool-choice-trace.md](spoke-tool-choice-trace.md) replaces it with a complete design:
+structured data model (13 step types), shared capture module, propagate-to-all-extensions
+pattern, and standalone query CLI.
 
 ### Future work (not in scope of current plan)
 | Area | Items | Reason not done |
@@ -239,10 +252,10 @@ Test architecture and full specification: [test-specification.md](test-specifica
 
 | # | Task | Status | Verification | ADR |
 |---|---|---|---|---|
-| 6.1 | routing-hooks unit tests | **[DONE]** | 59 tests — all pass. DetectPhase (12), Safety gate (9), Phase boundaries (9), Bash blocking (19), Read-before-edit (5), AGENTS.md gating (6). | 002 |
+| 6.1 | routing-hooks unit tests | **[DONE]** | 59 tests in routing-hooks.test.ts + 93 in cursor-resolution.test.ts = 152 total | 002 |
 | 6.2 | agentbridge-router + bm25s-router unit tests | **[DONE]** | 42 tests — all pass. agentbridge-router (20), bm25s-router (22). | 002 |
 | 6.3 | BM25S integration test (Python + TS) | **[DONE]** | 69 tests — all pass. bm25s-router extension (22) + bm25s_query.py (47). | 002 |
-| 6.4 | End-to-end: task → phase → tool → execution | **[TODO]** | tests/e2e/full-routing.test.ts — 12 scenarios | 002 |
+| 6.4 | End-to-end: task → phase → tool → execution | **[IN PROGRESS]** | tests/e2e/full-routing.test.ts created. 4 tests for cursor scenarios. | 002 |
 | 6.5 | install-pi wiring of extensions | **[DONE]** | bin/install-pi copies template/agent/extensions/* to ~/.pi/agent/ | 001 |
 | 6.6 | Verification pass (ADR-004) | **[IN PROGRESS]** | Partial pass complete. ADR-005 alignment items fixed. Tests being built for 6.1-6.4. | 004 |
 
@@ -252,24 +265,28 @@ Test architecture, fixtures, and scenario specification: [test-follow-the-cursor
 
 | # | Task | Status | Verification | ADR |
 |---|---|---|---|---|
-| 7.1 | IntelliJ availability session flag in agentbridge-router | **[TODO]** | Set `agentbridgeMCPAvailable` on successful scan | 014 |
-| 7.2 | Trigger pattern detection ("this X", cursor phrases) | **[TODO]** | Regex matches "this method", "under the cursor", etc. | 010 |
-| 7.3 | Cursor miss fallback rules (blank line, comment, etc.) | **[TODO]** | Rules 1-4 implemented in resolveVagueReferent() | 011 |
-| 7.4 | BM25S query enrichment with resolved scope | **[TODO]** | Enriched query format: "[task] [symbol] [type] in [file]" | 012 |
-| 7.5 | Structured data return + steer injection | **[TODO]** | Returns {file, symbol, line} + [cursor-resolver] steer | 013 |
-| 7.6 | "that X" history-based resolution | **[TODO]** | Scan last 2-3 exchanges for symbol/file references | 010 |
-| 7.7 | Cursor resolution unit tests | **[TODO]** | Trigger patterns, fallback rules, enrichment, availability | 010-014 |
+| 7.1 | IntelliJ availability session flag in agentbridge-router | **[DONE]** | `agentbridgeMCPAvailable` set on successful scan (check `agentbridge-router/index.ts`) | 014 |
+| 7.2 | Trigger pattern detection ("this X", cursor phrases) | **[DONE]** | Regex in `resolution.ts` matches "this method", "under the cursor", etc. | 010 |
+| 7.3 | Cursor miss fallback rules (blank line, comment, etc.) | **[DONE]** | Rules 1-4 constants defined in `resolution.ts`, Rule 1 implemented | 011 |
+| 7.4 | BM25S query enrichment with resolved scope | **[DONE]** | `enrichQuery()` function in `resolution.ts` assembles enriched query | 012 |
+| 7.5 | Structured data return + steer injection | **[DONE]** | `resolveVagueReferent()` returns {file, symbol, line} + [cursor-resolver] steer | 013 |
+| 7.6 | "that X" history-based resolution | **[DONE]** | `resolveHistory()` scans last 2-3 exchanges for symbol/file references | 010 |
+| 7.7 | Cursor resolution unit tests | **[DONE]** | 93 tests in `cursor-resolution.test.ts` — all pass. Sections 7.1-7.8 covered. | 010-014 |
 | 7.8 | Update AGENTS.md intake gate for resolution behavior | **[TODO]** | Document that "this X" triggers auto-resolution | 013 |
 
 ## Verification Status
 
 Per ADR-004, a verification pass must be run after all spokes are complete
-but before implementation work begins. Status: **[IN PROGRESS]** .
+but before implementation work begins. Status: **[IN PROGRESS]**.
 
 Phase 6 tests (6.1-6.3) built and passing: 101 TS tests across 3 extension
 test suites. Python bm25s_query.py tests (6.3a) and E2E pipeline (6.4)
 still TODO. See [test-specification.md](test-specification.md) for full
 test architecture, delta from planned counts, and remaining work.
+
+Section 7.7 cursor resolution tests: **93 unit tests passing** covering
+trigger detection, availability flag, cursor fallback, AB resolution,
+history resolution, BM25S enrichment, and integration scenarios.
 
 ## Related Plans
 

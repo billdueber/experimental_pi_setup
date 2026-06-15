@@ -181,3 +181,88 @@ export const FIXTURE_AGENTS_MD_AUTHORIZED = [
     content: "Update the AGENTS.md phase definitions for the new workflow",
   },
 ];
+
+// ── Section 7.6: History resolution fixtures ─────────────────────────────
+
+/** Assistant mentions "UserService class" in response. */
+export const FIXTURE_HISTORY_USER_SERVICE_CLASS = [
+  { type: "message", role: "user", content: "Show me the user service" },
+  {
+    type: "message",
+    role: "assistant",
+    content: "I found the UserService class in AuthService.ts. It handles authentication.",
+  },
+];
+
+/** Assistant mentions "authenticate method". */
+export const FIXTURE_HISTORY_AUTHENTICATE_METHOD = [
+  { type: "message", role: "user", content: "Fix the auth logic" },
+  {
+    type: "tool_call",
+    toolName: "agentbridge",
+    input: { tool: "find_references", args: '{"symbol": "UserService"}' },
+  },
+  {
+    type: "tool_result",
+    toolName: "agentbridge",
+    output: "...",
+  },
+  {
+    type: "message",
+    role: "assistant",
+    content: "The authenticate method is called in 3 places. Let me trace it.",
+  },
+];
+
+/** Assistant mentions file path. */
+export const FIXTURE_HISTORY_FILE_MENTION = [
+  { type: "message", role: "user", content: "Check the config" },
+  {
+    type: "message",
+    role: "assistant",
+    content: "Looking at config.ts for the settings structure.",
+  },
+];
+
+/** Multiple symbols in history — most recent wins. */
+export const FIXTURE_HISTORY_MULTIPLE_SYMBOLS = [
+  { type: "message", role: "user", content: "Check service" },
+  { type: "message", role: "assistant", content: "Found UserService class in users.ts." },
+  { type: "message", role: "user", content: "Now check auth" },
+  { type: "message", role: "assistant", content: "The authenticate method in AuthService.ts is the key." },
+  { type: "message", role: "user", content: "fix that method" }, // Should resolve to authenticate
+];
+
+/** History with file in tool output. */
+export const FIXTURE_HISTORY_TOOL_OUTPUT_FILE = [
+  { type: "message", role: "user", content: "Find the issue" },
+  {
+    type: "tool_call",
+    toolName: "agentbridge",
+    input: { tool: "get_file_outline", args: '{"file": "AuthService.ts"}' },
+  },
+  {
+    type: "tool_result",
+    toolName: "agentbridge",
+    output: '{"file": "AuthService.ts", "symbols": [...]}',
+  },
+  { type: "message", role: "user", content: "fix that file" },
+];
+
+/** History scan depth: 2 exchanges back. */
+export const FIXTURE_HISTORY_DEPTH_2 = [
+  { type: "message", role: "assistant", content: "Found ClassA in fileA.ts. Phase: explore" },
+  { type: "message", role: "user", content: "next step" },
+  { type: "message", role: "assistant", content: "Found ClassB in fileB.ts. Phase: decide" },
+  { type: "message", role: "user", content: "fix that class" }, // Should find ClassB at depth 3, not ClassA
+];
+
+/** History with generic "that" (should NOT trigger). */
+export const FIXTURE_HISTORY_GENERIC_THAT = [
+  { type: "message", role: "user", content: "Is this right?" },
+  { type: "message", role: "assistant", content: "That is correct." }, // No <SE> after "that"
+  { type: "message", role: "user", content: "proceed" }, // "that" was generic, no resolution
+];
+
+/** Empty history. */
+export const FIXTURE_HISTORY_EMPTY: any[] = [];

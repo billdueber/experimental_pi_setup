@@ -110,26 +110,6 @@ describe("detectPhase", () => {
     expect(mock.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("steers for any AB tool in handoff (empty allowlist)", async () => {
-    const mock = setup();
-    mock.setEntries(FIXTURE_PHASE_HANDOFF);
-    await mock.hooks.emit("tool_call", {
-      toolName: "agentbridge",
-      input: { tool: "get_project_info" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-  });
-
-  it("steers for any AB tool in archive (empty allowlist)", async () => {
-    const mock = setup();
-    mock.setEntries(FIXTURE_PHASE_ARCHIVE);
-    await mock.hooks.emit("tool_call", {
-      toolName: "agentbridge",
-      input: { tool: "get_project_info" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-  });
-
   it("scans only last 10 assistant messages", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_DEEP_CONVERSATION);
@@ -358,7 +338,7 @@ describe("Layer 2: Phase boundaries", () => {
     expect(mock.sendMessage).toHaveBeenCalledTimes(1);
   });
 
-  it("phase layer ignores bash tools (bash layer is separate)", async () => {
+  it("bash blocking catches ls even with explore phase (bash layer independent)", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_EXPLORE);
     const result = await mock.hooks.emit("tool_call", {

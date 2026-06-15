@@ -24,6 +24,7 @@ import { execSync } from "node:child_process";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as fs from "node:fs";
+import { log } from "../../utils/routing-logger";
 
 // ── Phase vocabulary (duplicated from routing-hooks per ADR-005) ──
 
@@ -257,34 +258,59 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     if (!tool) return;
 
     // Always-on tools bypass all BM25S filtering
-    if (ALWAYS_ON_TOOLS.has(tool)) return;
+    if (ALWAYS_ON_TOOLS.has(tool)) {
+      log("bm25s", "skip", tool, null,
+        "always-on tool, bypassed BM25S");
+      return;
+    }
 
     const entries = ctx.sessionManager.getEntries();
     const task = extractTask(entries);
 
     if (!task || !isValidTask(task)) {
       totalQueriesSkipped++;
+      log("bm25s", "skip", tool, null,
+        "task too short or generic, BM25S skipped", {
+          taskLen: task?.length ?? 0,
+        });
       return;
     }
 
     // Cache: only re-query when the agent says something new
     if (task !== lastQueryTask) {
       const phase = detectPhase(entries);
+      log("bm25s", "query", tool, phase,
+        `querying BM25S for task (${task.length} chars)`, {
+          task: task.slice(0, 120),
+          k: 5,
+        });
       lastCandidates = queryBM25S(task, phase);
+      log("bm25s", "query", tool, phase,
+        `BM25S returned ${lastCandidates.length} candidates: ${lastCandidates.join(", ")}`,
+        { candidates: lastCandidates });
       lastQueryTask = task;
     }
 
     // If no candidates returned (script missing, error, etc.), skip
-    if (lastCandidates.length === 0) return;
+    if (lastCandidates.length === 0) {
+      log("bm25s", "skip", tool, null,
+        "no BM25S candidates returned");
+      return;
+    }
 
     // If the chosen tool is in the top-k, no steer needed
     if (lastCandidates.includes(tool)) {
+      log("bm25s", "match", tool, null,
+        `tool in BM25S candidates: ${tool}`);
       dbg("Tool in candidates, no steer");
       return;
     }
 
     // Warn only — never block. Agent picked a tool outside the recommended set.
     totalHintsInjected++;
+    log("bm25s", "miss", tool, null,
+      `agent chose ${tool} outside BM25S recommendations: ${lastCandidates.join(", ")}`,
+      { recommended: lastCandidates, chosen: tool });
     dbg("Injecting hint, candidates:", lastCandidates);
     const snippet = task.length > 80 ? task.slice(0, 80) + "..." : task;
     pi.sendMessage(
@@ -303,6 +329,8 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     const phase = detectPhase(entries);
     writeCorrection(task, phase, lastCandidates, tool);
     totalCorrectionsWritten++;
+    log("bm25s", "steer", tool, phase,
+      `correction recorded for ${tool} (chose outside BM25S recommendations)`);
     dbg("Correction written");
   });
 

@@ -11,6 +11,10 @@ description: place config files that don't belong in ~/.pi where they belong
   purpose: Config file for lean-ctx
   destination: ~/.pi/agent/extensions/
 
+- name: agentbridge_tools.yaml
+  purpose: Config file for agentbridge tools, injected by the agentbridge extension
+  destination: ~/.pi/agent/
+
 - name: model-sysprompt-appendix.json
   purpose: System prompt appendix for pi agents, injected by the pi-sysprompt-append extension
   destination: ~/.pi/agent/

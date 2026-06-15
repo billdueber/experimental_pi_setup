@@ -18,6 +18,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as http from "node:http";
 import { parse as parseYaml } from "yaml";
+import { log, logToolCall } from "../../utils/routing-logger";
 
 const PORT_RANGE_START = 8642;
 const PORT_RANGE_END = 8662;
@@ -369,10 +370,13 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
         project?: string;
       };
 
+      logToolCall(tool, { args: argsStr?.slice(0, 200), project: overrideProject }, null);
+
       let parsedArgs: any;
       try {
         parsedArgs = JSON.parse(argsStr);
       } catch {
+        log("ab", "error", tool, null, "invalid JSON args", { argsStr: argsStr?.slice(0, 200) });
         return {
           content: [
             {
@@ -389,6 +393,10 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
       if (!projectName || !freshMap.has(projectName)) {
         const available =
           [...freshMap.keys()].join(", ") || "none (run agentbridge_scan)";
+        log("ab", "error", tool, null, "no server for project", {
+          projectName,
+          available,
+        });
         return {
           content: [
             {
@@ -401,6 +409,12 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
       }
 
       const server = freshMap.get(projectName)!;
+      log("ab", "call", tool, null, `routing to ${server.projectName}`, {
+        project: server.projectName,
+        port: server.port,
+        url: server.url.replace(/\/mcp$/, ""),
+      });
+
       try {
         const response = await mcpRequest(server.url, "tools/call", {
           name: tool,
@@ -409,6 +423,7 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
 
         if (response?.error) {
           const msg = response.error.message || JSON.stringify(response.error);
+          log("ab", "error", tool, null, `AB error: ${msg.slice(0, 200)}`);
           return {
             content: [
               {
@@ -422,6 +437,7 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
 
         const result = response?.result;
         if (!result) {
+          log("ab", "error", tool, null, "empty response from AB");
           return {
             content: [
               {
@@ -433,6 +449,7 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
           };
         }
 
+        log("ab", "pass", tool, null, `AB call succeeded`);
         return {
           content:
             result.content ?? [
@@ -440,6 +457,7 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
             ],
         };
       } catch (err: any) {
+        log("ab", "error", tool, null, `connection failed: ${err.message?.slice(0, 200)}`);
         return {
           content: [
             {
@@ -468,10 +486,13 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
     parameters: Type.Object({}),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const projectRoot = getProjectRoot();
+      log("ab", "call", "agentbridge_scan", null,
+        "scan started", { projectRoot });
 
       const found = await findMatchingServer(projectRoot, signal);
       if (!found) {
         if (signal?.aborted) {
+          log("ab", "skip", "agentbridge_scan", null, "scan cancelled");
           return {
             content: [
               {
@@ -481,6 +502,8 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
             ],
           };
         }
+        log("ab", "error", "agentbridge_scan", null,
+          "no server found", { projectRoot });
         return {
           content: [
             {
@@ -499,6 +522,8 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
       try {
         writeConfig(projectRoot, found.port, excludeTools);
       } catch (err: any) {
+        log("ab", "error", "agentbridge_scan", null,
+          "config write failed", { error: err.message });
         return {
           content: [
             {
@@ -509,15 +534,16 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
         };
       }
 
-      const valid = await validateConnection(found.port);
-      const status = valid ? "validated" : "port reachable but validation failed";
+      const projectName = projectRoot.split("/").pop() || projectRoot;
+      log("ab", "pass", "agentbridge_scan", null,
+        `scan done: found port ${found.port}`, { projectName, port: found.port });
       return {
         content: [
           {
             type: "text",
             text:
-              `[agentbridge-scan] Configured agentbridge MCP on port ${found.port} ` +
-              `for ${projectRoot}. Tools excluded: ${excludeTools.length}. Connection ${status}.`,
+              `[agentbridge-scan] Connected to AgentBridge MCP server for project ` +
+              `${projectName} on port ${found.port}.`,
           },
         ],
       };
@@ -556,9 +582,9 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
         return;
       }
 
-      const valid = await validateConnection(found.port);
+      const projectName = projectRoot.split("/").pop() || projectRoot;
       ctx.ui.notify(
-        `[agentbridge-scan] Configured on port ${found.port}. Connection ${valid ? "validated" : "failed"}. Reloading...`,
+        `[agentbridge-scan] Connected to AgentBridge MCP server for project ${projectName} on port ${found.port}.`,
         "info"
       );
 

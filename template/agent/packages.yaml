@@ -101,7 +101,10 @@
   description: Pi extension for lean context — aggressive pruning of non-essential transcript content to maximize effective context window
   url: https://github.com/yvgude/lean-ctx
   tui-only: false
-  enabled: true
+  enabled: false
+  note: Have yet to figure out how to run in conjunction with context-mode without namespace conflicts until ctx_
+
+
 
 
 - name: "@vanillagreen/pi-qol"

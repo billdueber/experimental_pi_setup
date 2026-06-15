@@ -15,6 +15,9 @@ hub-and-spoke organization.
 | **task type** | Classification of user request (bug_fix, feature_impl, refactor, etc.) — determines default phase chain |
 | **steer message** | `[routing-hooks]` hint injected into conversation to redirect tool choice |
 | **always-on tools** | Tools that bypass all filtering: agentbridge_scan, mem_save/mem_search, ctx_search, read/edit/write |
+| **cursor resolution** | Pre-routing layer that resolves "this X" / "that X" to {file, symbol, line} via IntelliJ cursor context or conversation history |
+| **scope context** | Resolved {file, symbol, line} tuple passed to downstream layers for enriched BM25S queries and tool param population |
+| **agentbridgeMCPAvailable** | Session flag set by agentbridge-scan; gates cursor resolution — if false, steer user to start IntelliJ |
 
 ## Architecture
 
@@ -22,10 +25,18 @@ hub-and-spoke organization.
 User request
     │
     ▼
+┌──────────────────────────────────────────┐
+│  Layer 0: Scope + Availability          │  spoke-follow-the-cursor
+│  - Check agentbridgeMCPAvailable flag   │  Resolves "this X" via IntelliJ cursor
+│  - Resolve vague referents              │  Resolves "that X" via history search
+│  - Pass {file, symbol, line} to L1-3    │  Enriches BM25S query with scope
+└──────────────┬───────────────────────────┘
+               │
+               ▼
 ┌──────────────────────────────────────┐
 │  Layer 1: Safety Gate                │  AGENTS.md intake gate
 │  - Missing referent check            │  routing-hooks blocks mutating tools
-│  - Input classification              │  on vague referents
+│  - Input classification              │  on vague referents (if resolution fails)
 └──────────────┬───────────────────────┘
                │
                ▼
@@ -67,6 +78,13 @@ the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
 | ADR-005 | 6-Phase Vocabulary | Accepted | 2026-06-14 |
 | ADR-006 | BM25S for Agent-Side Tool Search | Accepted | 2026-06-14 |
 | ADR-007 | pi-tool-router Integration (WONTDO) | Accepted | 2026-06-14 |
+| ADR-008 | BM25S Runtime Persistence | Accepted | 2026-06-14 |
+| ADR-009 | Extension Separation — Standalone BM25S Router | Accepted | 2026-06-14 |
+| ADR-010 | Trigger Patterns for Cursor-Aware Resolution | Proposed | 2026-06-14 |
+| ADR-011 | Cursor Miss Fallback Rules | Proposed | 2026-06-14 |
+| ADR-012 | BM25S Interaction with Resolved Context | Proposed | 2026-06-14 |
+| ADR-013 | Implementation Approach — Structured Data vs Steer-Only | Proposed | 2026-06-14 |
+| ADR-014 | IntelliJ Availability Detection | Proposed | 2026-06-14 |
 
 ## Spokes
 
@@ -75,6 +93,7 @@ the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
 | [spoke-phase-model.md](spoke-phase-model.md) | Deep-dive: phase vocabulary, transition rules, tool allowlists per phase, collision table validation, signal source audit |
 | [spoke-bm25s-rollout.md](spoke-bm25s-rollout.md) | BM25S pre-filter implementation: 4-phase rollout plan, index generation, query script, pi extension hook, online learning |
 | [spoke-experiments.md](spoke-experiments.md) | 4 validation experiments: purpose sequence audit, signal mapping, phase chain validation, steer effectiveness |
+| [spoke-follow-the-cursor.md](spoke-follow-the-cursor.md) | Cursor-aware referent resolution: pre-routing Layer 0 that resolves "this X" / "that X" via IntelliJ cursor context + conversation history, enriches BM25S with scope |
 
 ## Governance Thresholds
 
@@ -216,25 +235,47 @@ Status: **IN PROGRESS** — partial pass complete. Code examined. See findings b
 
 ### 6. Testing & verification
 
+Test architecture and full specification: [test-specification.md](test-specification.md)
+
 | # | Task | Status | Verification | ADR |
 |---|---|---|---|---|
-| 6.1 | routing-hooks unit tests | **[TODO]** | Test file exists in extension dir | 002 |
-| 6.2 | agentbridge-router unit tests | **[TODO]** | Test file exists in extension dir | 002 |
-| 6.3 | BM25S integration test | **[TODO]** | CI check runs bm25s_query.py against known queries | 002 |
-| 6.4 | End-to-end: task → phase → tool → execution | **[TODO]** | Integration test covering full routing pipeline | 002 |
+| 6.1 | routing-hooks unit tests | **[DONE]** | 59 tests — all pass. DetectPhase (12), Safety gate (9), Phase boundaries (9), Bash blocking (19), Read-before-edit (5), AGENTS.md gating (6). | 002 |
+| 6.2 | agentbridge-router + bm25s-router unit tests | **[DONE]** | 42 tests — all pass. agentbridge-router (20), bm25s-router (22). | 002 |
+| 6.3 | BM25S integration test (Python + TS) | **[DONE]** | 69 tests — all pass. bm25s-router extension (22) + bm25s_query.py (47). | 002 |
+| 6.4 | End-to-end: task → phase → tool → execution | **[TODO]** | tests/e2e/full-routing.test.ts — 12 scenarios | 002 |
 | 6.5 | install-pi wiring of extensions | **[DONE]** | bin/install-pi copies template/agent/extensions/* to ~/.pi/agent/ | 001 |
-| 6.6 | Verification pass (ADR-004) | **[IN PROGRESS]** | Partial pass complete. ADR-005 alignment items fixed. Still TODO: 4.1, 4.4-4.8, 5.2-5.5, 6.1-6.4. | 004 |
+| 6.6 | Verification pass (ADR-004) | **[IN PROGRESS]** | Partial pass complete. ADR-005 alignment items fixed. Tests being built for 6.1-6.4. | 004 |
+
+### 7. Cursor-aware referent resolution (`template/agent/extensions/routing-hooks/index.ts` — Layer 0)
+
+Test architecture, fixtures, and scenario specification: [test-follow-the-cursor.md](test-follow-the-cursor.md)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 7.1 | IntelliJ availability session flag in agentbridge-router | **[TODO]** | Set `agentbridgeMCPAvailable` on successful scan | 014 |
+| 7.2 | Trigger pattern detection ("this X", cursor phrases) | **[TODO]** | Regex matches "this method", "under the cursor", etc. | 010 |
+| 7.3 | Cursor miss fallback rules (blank line, comment, etc.) | **[TODO]** | Rules 1-4 implemented in resolveVagueReferent() | 011 |
+| 7.4 | BM25S query enrichment with resolved scope | **[TODO]** | Enriched query format: "[task] [symbol] [type] in [file]" | 012 |
+| 7.5 | Structured data return + steer injection | **[TODO]** | Returns {file, symbol, line} + [cursor-resolver] steer | 013 |
+| 7.6 | "that X" history-based resolution | **[TODO]** | Scan last 2-3 exchanges for symbol/file references | 010 |
+| 7.7 | Cursor resolution unit tests | **[TODO]** | Trigger patterns, fallback rules, enrichment, availability | 010-014 |
+| 7.8 | Update AGENTS.md intake gate for resolution behavior | **[TODO]** | Document that "this X" triggers auto-resolution | 013 |
 
 ## Verification Status
 
 Per ADR-004, a verification pass must be run after all spokes are complete
-but before implementation work begins. Status: **[PENDING]** .
+but before implementation work begins. Status: **[IN PROGRESS]** .
 
-The verification pass will:
-1. Check every **[TODO]** task against `template/agent/` and `scripts/`
-2. Mark matching tasks **[DONE]** if correct, file sub-tasks if mismatched
-3. Update this action register in place
-4. No spec changes during verification — file open questions instead
+Phase 6 tests (6.1-6.3) built and passing: 101 TS tests across 3 extension
+test suites. Python bm25s_query.py tests (6.3a) and E2E pipeline (6.4)
+still TODO. See [test-specification.md](test-specification.md) for full
+test architecture, delta from planned counts, and remaining work.
+
+## Related Plans
+
+| Plan | Summary |
+|---|---|
+| *(none — agentbridge_follow_the_cursor merged into this project as spoke-follow-the-cursor.md and ADR-010 through ADR-014)* |
 
 ## File Layout
 
@@ -244,6 +285,9 @@ plans/automatic_tool_routing/
   spoke-phase-model.md        -- Phase definitions, transitions, allowlist gaps
   spoke-bm25s-rollout.md      -- BM25S 4-phase implementation
   spoke-experiments.md        -- 4 validation experiments
+  spoke-follow-the-cursor.md  -- Cursor-aware referent resolution (Layer 0)
+  test-specification.md       -- Phase 6 test architecture, per-component plans, edge cases
+  test-follow-the-cursor.md   -- Phase 7 test architecture, resolution tests, E2E scenarios
   adrs/
     ADR-000-template.md       -- Template for all future ADRs
     ADR-001-organizational-structure.md
@@ -252,5 +296,11 @@ plans/automatic_tool_routing/
     ADR-004-verification-pass.md
     ADR-005-phase-vocabulary.md
     ADR-006-bm25s-search-method.md
-    ADR-007-pi-tool-router-wontdo.md
+    ADR-008-bm25s-runtime-persistence.md
+    ADR-009-extension-separation.md
+    ADR-010-trigger-patterns.md
+    ADR-011-cursor-miss-fallbacks.md
+    ADR-012-bm25s-interaction.md
+    ADR-013-implementation-approach.md
+    ADR-014-intellij-availability.md
 ```

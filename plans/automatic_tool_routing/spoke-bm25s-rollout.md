@@ -175,7 +175,7 @@ A standalone pi extension (`bm25s-router`) that implements the search-before-inv
 
 | Option | Pro | Con | Recommendation |
 |---|---|---|---|
-| Python subprocess (spawn script) | Simple, works with any extension | ~50ms per query | **MVP** — 50ms is negligible vs LLM inference |
+| Python subprocess (spawn script) | Simple, works with any extension | ~50ms per query | **MVP** — 50ms is negligible vs LLM inference. ADR-008 documents upgrade path. |
 | In-process Rust/Node native | ~50µs per query | Build complexity, native deps | Post-MVP optimization |
 | FastAPI REST service | Language-agnostic, debuggable | ~5ms local network | Not needed at this scale |
 

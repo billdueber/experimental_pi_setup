@@ -154,19 +154,24 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): string[] 
   const script = scriptPath();
   if (!fs.existsSync(script)) {
     // Script not installed — skip silently
+    dbg("queryBM25S: script not found at", script);
     return [];
   }
 
   const phaseArg = phase ? `--phase ${phase}` : "";
   const correctionsArg = hasCorrections() ? "--apply-corrections" : "";
   const cmd = `python3 "${script}" "${task.replace(/"/g, '\\"')}" ${phaseArg} --k ${k} --scores --min-score ${MIN_SCORE} ${correctionsArg} 2>/dev/null`;
+  dbg("queryBM25S: running cmd:", cmd.slice(0, 200));
 
   try {
     const output = execSync(cmd, { encoding: "utf-8", timeout: 10_000, maxBuffer: 16 * 1024 });
+    dbg("queryBM25S: raw output:", output.slice(0, 300));
     const data: Bm25sEntry[] = JSON.parse(output.trim());
-    // Already filtered by min-score on the Python side; just extract names.
-    return data.map((d) => d.tool);
-  } catch {
+    const tools = data.map((d) => d.tool);
+    dbg("queryBM25S: parsed tools:", tools);
+    return tools;
+  } catch (err: any) {
+    dbg("queryBM25S: error:", err?.message?.slice(0, 200));
     return [];
   }
 }
@@ -187,7 +192,14 @@ function queryCorrectionsStats(): any {
 
 // ── Extension ───────────────────────────────────────────────────
 
+const DEBUG = process.env.BM25S_DEBUG === "1" || process.env.DEBUG === "*";
+function dbg(...args: any[]) { if (DEBUG) console.error("[bm25s-router]", ...args); }
+
 export default function bm25sRouter(pi: ExtensionAPI) {
+  try {
+    dbg("Extension loaded, pi.registerCommand available:", typeof pi.registerCommand);
+    dbg("Extension loaded, pi.on available:", typeof pi.on);
+
   let lastQueryTask: string | null = null;
   let lastCandidates: string[] = [];
   let totalQueriesSkipped = 0;
@@ -195,10 +207,11 @@ export default function bm25sRouter(pi: ExtensionAPI) {
   let totalCorrectionsWritten = 0;
 
   // ── Slash command: /bm25s-stats ──
-  pi.registerCommand({
-    name: "bm25s-stats",
+  dbg("Registering command: bm25s-stats");
+  pi.registerCommand("bm25s-stats", {
     description: "Show BM25S router statistics: correction count, accuracy, per-tool breakdown",
     async handler(ctx) {
+      dbg("Command handler invoked");
       const stats = queryCorrectionsStats();
       const lines: string[] = [
         `Queries skipped: ${totalQueriesSkipped}`,
@@ -225,14 +238,18 @@ export default function bm25sRouter(pi: ExtensionAPI) {
         lines.push("No corrections recorded yet.");
       }
 
+      dbg("Command handler: sending message with lines count:", lines.length);
       await ctx.sendMessage({
         content: `[bm25s-router stats]\n${lines.join("\n")}`,
       });
+      dbg("Command handler: message sent");
     },
   });
 
   // ── Tool_call handler ──
+  dbg("Registering tool_call handler");
   pi.on("tool_call", async (event, ctx) => {
+      dbg("tool_call event received, toolName:", event.toolName);
     // Only intercept agentbridge tool calls
     if (event.toolName !== "agentbridge") return;
 
@@ -261,10 +278,14 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     if (lastCandidates.length === 0) return;
 
     // If the chosen tool is in the top-k, no steer needed
-    if (lastCandidates.includes(tool)) return;
+    if (lastCandidates.includes(tool)) {
+      dbg("Tool in candidates, no steer");
+      return;
+    }
 
     // Warn only — never block. Agent picked a tool outside the recommended set.
     totalHintsInjected++;
+    dbg("Injecting hint, candidates:", lastCandidates);
     const snippet = task.length > 80 ? task.slice(0, 80) + "..." : task;
     pi.sendMessage(
       {
@@ -276,10 +297,16 @@ export default function bm25sRouter(pi: ExtensionAPI) {
       },
       { deliverAs: "steer" }
     );
+    dbg("Steer message sent");
 
     // Record correction — this (task, chosen_tool) pair will boost future indices
     const phase = detectPhase(entries);
     writeCorrection(task, phase, lastCandidates, tool);
     totalCorrectionsWritten++;
+    dbg("Correction written");
   });
+
+  } catch (err: any) {
+    console.error("[bm25s-router] Extension init failed:", err?.stack || err?.message || err);
+  }
 }

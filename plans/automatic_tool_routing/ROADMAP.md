@@ -352,10 +352,13 @@ history resolution, BM25S enrichment, and integration scenarios.
 ```
 plans/automatic_tool_routing/
   ROADMAP.md                  -- This file (hub)
+  CURRENT_STATE.md            -- Concise agent reference (this file)
   spoke-phase-model.md        -- Phase definitions, transitions, allowlist gaps
   spoke-bm25s-rollout.md      -- BM25S 4-phase implementation
   spoke-experiments.md        -- 4 validation experiments
   spoke-follow-the-cursor.md  -- Cursor-aware referent resolution (Layer 0)
+  spoke-tool-choice-trace.md  -- Tool choice trace capture + query
+  spoke-closing-the-loop.md   -- Steer visibility, verify gaps closed
   test-specification.md       -- Phase 6 test architecture, per-component plans, edge cases
   test-follow-the-cursor.md   -- Phase 7 test architecture, resolution tests, E2E scenarios
   adrs/

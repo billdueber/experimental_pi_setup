@@ -28,6 +28,7 @@ fi
 FORCE=false
 SKIP_SECRETS=false
 SKIP_ENGRAM=false
+NO_PACKAGES=false
 DRY_RUN=false
 UNINSTALL=false
 MISSING_BREW=()
@@ -46,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --skip-secrets) SKIP_SECRETS=true; shift ;;
     --skip-engram) SKIP_ENGRAM=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
+    --no-packages) NO_PACKAGES=true; shift ;;
     --uninstall) UNINSTALL=true; shift ;;
     -h|--help)
       echo "Usage: bin/install-pi [OPTIONS]"
@@ -55,6 +57,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --skip-secrets  Skip secret management setup"
       echo "  --skip-engram   Skip engram binary installation"
       echo "  --dry-run       Show what would be done without doing it"
+      echo "  --no-packages   Skip pi package installation (extensions/skills/docs still installed)"
       echo "  --uninstall     Uninstall all PACKAGES and exit"
       echo "  -h, --help      Show this help"
       exit 0
@@ -332,33 +335,38 @@ if [[ "${UNINSTALL}" == "true" ]]; then
   exit 0
 fi
 
-TOTAL=${#PACKAGES[@]}
-IDX=0
+# Install pi packages
+# If --no-packages, skip pi package installation entirely
+if [[ "$NO_PACKAGES" == "false" ]]; then
+  IDX=0
+  TOTAL=${#PACKAGES[@]}
+  echo "Packages to install: ${PACKAGES[*]}"
 
-echo "Packages to install: ${PACKAGES[*]}"
+  # Cache pi list output once (avoids ~2s per-package overhead)
+  INSTALLED_PKGS=$(pi list 2>/dev/null || true)
 
-# Cache pi list output once (avoids ~2s per-package overhead)
-INSTALLED_PKGS=$(pi list 2>/dev/null || true)
-
-for pkg in "${PACKAGES[@]}"; do
-  ((IDX++)) || true
-  if [[ "${DRY_RUN}" == "true" ]]; then
-    log "[dry-run] Would install $pkg"
-    continue
-  fi
-
-  # Check if already installed (against cached list)
-  if echo "$INSTALLED_PKGS" | grep -q "$pkg"; then
-    ok "$pkg (already installed) [$IDX/$TOTAL]"
-  else
-    log "Installing $pkg... [$IDX/$TOTAL]"
-    if pi install "npm:$pkg"; then
-      ok "$pkg [$IDX/$TOTAL]"
-    else
-      warn "Failed to install $pkg - you may need to install manually"
+  for pkg in "${PACKAGES[@]}"; do
+    ((IDX++)) || true
+    if [[ "${DRY_RUN}" == "true" ]]; then
+      log "[dry-run] Would install $pkg"
+      continue
     fi
-  fi
-done
+
+    # Check if already installed (against cached list)
+    if echo "$INSTALLED_PKGS" | grep -q "$pkg"; then
+      ok "$pkg (already installed) [$IDX/$TOTAL]"
+    else
+      log "Installing $pkg... [$IDX/$TOTAL]"
+      if pi install "npm:$pkg"; then
+        ok "$pkg [$IDX/$TOTAL]"
+      else
+        warn "Failed to install $pkg - you may need to install manually"
+      fi
+    fi
+  done
+else
+  log "--no-packages set, skipping pi package installation (${#PACKAGES[@]} packages skipped)"
+fi
 
 # ============================================================================
 # Copy utils direcotry contents

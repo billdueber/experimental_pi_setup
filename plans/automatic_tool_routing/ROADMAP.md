@@ -85,6 +85,7 @@ the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
 | ADR-012 | BM25S Interaction with Resolved Context | Proposed | 2026-06-14 |
 | ADR-013 | Implementation Approach — Structured Data vs Steer-Only | Proposed | 2026-06-14 |
 | ADR-014 | IntelliJ Availability Detection | Proposed | 2026-06-14 |
+| ADR-015 | BM25S Deployment Fix + Steer Upgrades | Accepted | 2026-06-15 |
 
 ## Spokes
 
@@ -273,6 +274,18 @@ Test architecture, fixtures, and scenario specification: [test-follow-the-cursor
 | 7.6 | "that X" history-based resolution | **[DONE]** | `resolveHistory()` scans last 2-3 exchanges for symbol/file references | 010 |
 | 7.7 | Cursor resolution unit tests | **[DONE]** | 93 tests in `cursor-resolution.test.ts` — all pass. Sections 7.1-7.8 covered. | 010-014 |
 | 7.8 | Update AGENTS.md intake gate for resolution behavior | **[TODO]** | Document that "this X" triggers auto-resolution | 013 |
+
+### 9. BM25S Deployment + Steer Upgrades (ADR-015)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 9.1 | Fix install-pi: copy scripts/tool_routing/ + rebuild index | **[TODO]** | run install-pi, verify ~/.pi/agent/scripts/tool_routing/bm25s_query.py exists | 015 |
+| 9.2 | Add extractParams() helper to routing-hooks | **[TODO]** | unit test: grep authenticate → {symbol:'authenticate'}, find *.ts → {pattern:'*.ts'} | 015 |
+| 9.3 | Upgrade BASH_BLOCK steers to include params | **[TODO]** | chain trace shows steer with params instead of generic | 015 |
+| 9.4 | Connect enrichQuery() to BM25S pipeline | **[TODO]** | BM25S query run with cursor-enriched task string | 015 |
+| 9.5 | Upgrade BM25S descriptions in tools.yaml with parameters | **[TODO]** | tools.yaml has parameters section per tool, index rebuilt | 015 |
+| 9.6 | Verify BM25S_SUGGEST steps appear in chain trace | **[TODO]** | run chain-analyzer.py steps --type BM25S_SUGGEST — returns >0 | 015 |
+| 9.7 | Verify AGENTBRIDGE_EXEC steps after steer redirect | **[TODO]** | agent executes find_references after bash block steer | 015 |
 
 ## Verification Status
 

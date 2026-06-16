@@ -17,6 +17,13 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { log, logToolCall, logBashCommand } from "../../utils/routing-logger";
 import { startChain, emitStep, closeChain, getActiveChainId } from "../../logging/routing-trace";
+import {
+  detectTriggerPattern,
+  resolveHistory,
+  type CursorResolution,
+  enrichQuery,
+  setCursorResolution,
+} from "../routing-hooks/resolution";
 
 // ── Phase vocabulary ───────────────────────────────────────────
 
@@ -75,9 +82,50 @@ const PHASE_TOOLS: Record<Phase, Set<string>> = {
   archive: new Set([]),
 };
 
+// ── Param extraction for bash commands ────────────────────────
+
+/** Extract search terms from a bash command for use in steer messages. */
+function extractParams(cmd: string, ruleId: string): Record<string, string> {
+  const params: Record<string, string> = {};
+
+  switch (ruleId) {
+    case "grep": {
+      // grep -rn "pattern" path  or  command | grep "pattern"
+      const g = /grep(?:\s+-[a-zA-Z]+)*\s+["']?([^"'\s]+)/.exec(cmd);
+      if (g) params.query = g[1];
+      break;
+    }
+    case "find": {
+      // find . -name "*.ts"  or  find path -name pattern
+      const fn = /find\s+\S+\s+-name\s+["']?([^"'\s]+)/.exec(cmd);
+      if (fn) params.pattern = fn[1];
+      break;
+    }
+    case "cat": {
+      const c = /cat\s+(\S+)/.exec(cmd);
+      if (c) params.file = c[1];
+      break;
+    }
+    case "ls": {
+      const l = /ls\s+(\S+)/.exec(cmd);
+      if (l) params.path = l[1];
+      break;
+    }
+  }
+
+  return params;
+}
+
+/** Build a params suffix like " (symbol='auth')" from extracted params. */
+function paramsSuffix(params: Record<string, string>): string {
+  const entries = Object.entries(params);
+  if (entries.length === 0) return "";
+  return " (" + entries.map(([k, v]) => `${k}='${v}'`).join(", ") + ")";
+}
+
 // ── Bash blocking rules ────────────────────────────────────────
 
-type SteerFn = (phase: Phase | null) => string;
+type SteerFn = (phase: Phase | null, params: Record<string, string>) => string;
 
 interface BashRule {
   id: string;
@@ -90,20 +138,24 @@ const BASH_BLOCK: BashRule[] = [
   {
     id: "grep",
     re: /^\s*grep\b|\|\s*grep\b/,
-    steer: (phase) =>
+    steer: (phase, params) =>
       phase === "explore" || phase === "decide"
-        ? "grep -> agentbridge/find_references or search_symbols for semantic search. For text patterns, use ctx_grep."
-        : "grep -> rg inside ctx_execute. Sandboxed output.",
+        ? `grep -> agentbridge/find_references${paramsSuffix(params)} (semantic, finds through renames) or search_symbols${paramsSuffix(params)} (broad symbol lookup).`
+        : `grep -> rg inside ctx_execute${paramsSuffix(params)}. Sandboxed output.`,
   },
   {
     id: "find",
     re: /^\s*find\b/,
-    steer: "find -> fd --exec-batch + jq inside ctx_execute.",
+    steer: (phase, params) =>
+      `find -> agentbridge/find_file${paramsSuffix(params)} (IntelliJ filename index) or fd --exec-batch + jq inside ctx_execute.`,
   },
   {
     id: "cat",
     re: /^\s*cat\s+\S/,
-    steer: "cat -> read tool (edit target) or ctx_execute_file (analysis).",
+    steer: (_, params) =>
+      params.file
+        ? `cat -> agentbridge/get_file_outline path='${params.file}' (file structure), or read(path='${params.file}') (edit target).`
+        : "cat -> read tool (edit target) or ctx_execute_file (analysis).",
   },
   {
     id: "head",
@@ -118,7 +170,8 @@ const BASH_BLOCK: BashRule[] = [
   {
     id: "ls",
     re: /^\s*ls(\s*$|\s+[^-])/,
-    steer: "ls -> lsd --json inside ctx_execute.",
+    steer: (_, params) =>
+      `ls -> lsd --json inside ctx_execute${paramsSuffix(params)}, or agentbridge/get_open_editors (open IDE tabs).`,
   },
   {
     id: "curl",
@@ -190,8 +243,8 @@ function hasMissingReferent(entries: any[]): boolean {
   return false;
 }
 
-function resolveSteer(steer: string | SteerFn, phase: Phase | null): string {
-  if (typeof steer === "function") return steer(phase);
+function resolveSteer(steer: string | SteerFn, phase: Phase | null, params: Record<string, string>): string {
+  if (typeof steer === "function") return steer(phase, params);
   return steer;
 }
 
@@ -231,6 +284,23 @@ export default function routingHooks(pi: ExtensionAPI) {
   pi.on("tool_call", async (event, ctx) => {
     const entries = ctx.sessionManager.getEntries();
     const phase = detectPhase(entries);
+
+    // ── Layer 0: Cursor resolution (proactive — store for BM25S enrichment) ──
+    // Scan last user message for "this X" / "that X" triggers.
+    // If found, attempt history-based resolution and store result in sessionManager
+    // so bm25s-router can read it for enriched BM25S queries.
+    const lastUserMsg = [...entries].reverse().find((e: any) => e.type === "message" && e.role === "user");
+    const userText: string = (lastUserMsg as any)?.content ?? "";
+    if (userText) {
+      const trigger = detectTriggerPattern(userText);
+      if (trigger && trigger.type === "history") {
+        resolveHistory(entries, 3).then((res) => {
+          if (res) {
+            try { setCursorResolution(res); } catch { /* non-fatal */ }
+          }
+        }).catch(() => {});
+      }
+    }
 
     // ── P0: Start chain trace ────────────────────────────────────
 
@@ -361,7 +431,8 @@ export default function routingHooks(pi: ExtensionAPI) {
           matched = true;
           const count = (hintCounts.get(rule.id) ?? 0) + 1;
           hintCounts.set(rule.id, count);
-          const steerText = resolveSteer(rule.steer, phase);
+          const params = extractParams(cmd, rule.id);
+          const steerText = resolveSteer(rule.steer, phase, params);
           if (count > (rule.escalateAfter ?? 0)) {
             emitStep({
               type: "BASH_BLOCK",

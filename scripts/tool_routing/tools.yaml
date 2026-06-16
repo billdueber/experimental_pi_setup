@@ -1,132 +1,481 @@
 # AgentBridge tool registry for BM25S pre-filter
-# Generated from template/agent/agentbridge_tools.yaml
 # Phase mappings from AGENTS.md phase definitions
+# Parameters section enriches BM25S searchable text so intent-to-tool matching
+# can distinguish similar tools by their parameter requirements.
 
 tools:
   # ── explore / decide ──
   - name: find_references
-    description: "Find all usages of a symbol throughout the project. Semantic — finds references through renames and imports."
+    description: "Find all usages of a symbol throughout the project. Semantic — finds through renames and imports."
     purposes: [explore, decide]
+    parameters:
+      - name: symbol
+        required: true
+        type: string
+      - name: scope
+        required: false
+        type: string
+        values: [project, production, tests, libraries, all]
+
   - name: find_implementations
-    description: "Find all implementations of a class/interface or overrides of a method. Semantic — finds through interface boundaries."
+    description: "Find all implementations of a class/interface or overrides of a method. Semantic — finds through interface boundaries and class hierarchies."
     purposes: [explore, decide]
+    parameters:
+      - name: symbol
+        required: true
+        type: string
+      - name: file
+        required: false
+        type: string
+      - name: line
+        required: false
+        type: integer
+
   - name: find_super_methods
-    description: "Find parent methods that the method at a file position overrides or implements."
+    description: "Find parent methods that the method at a file position overrides or implements. Returns inheritance chain."
     purposes: [explore, decide]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: true
+        type: integer
+
   - name: search_symbols
-    description: "Search for classes, methods, or fields by name using IntelliJ symbol index."
+    description: "Search for classes, methods, or fields by name using IntelliJ symbol index. Semantic — finds inherited members. Use for broad symbol discovery."
     purposes: [explore, decide]
+    parameters:
+      - name: query
+        required: true
+        type: string
+      - name: type
+        required: false
+        type: string
+        values: [class, method, field, property]
+      - name: scope
+        required: false
+        type: string
+        values: [project, production, tests, libraries, all]
+      - name: max_results
+        required: false
+        type: integer
+
   - name: go_to_declaration
-    description: "Navigate to the declaration of a symbol at a given file and line."
+    description: "Navigate to the declaration of a symbol at a given file and line. Accepts FQN without file+line."
     purposes: [explore, decide]
+    parameters:
+      - name: symbol
+        required: true
+        type: string
+      - name: file
+        required: false
+        type: string
+      - name: line
+        required: false
+        type: integer
+
   - name: get_call_hierarchy
-    description: "Find all callers of a function, method, or named element. Supports depth traversal."
+    description: "Find all callers of a function, method, or named element. Supports depth traversal (up to 5 levels)."
     purposes: [explore, decide]
+    parameters:
+      - name: symbol
+        required: true
+        type: string
+      - name: file
+        required: false
+        type: string
+      - name: line
+        required: false
+        type: integer
+      - name: depth
+        required: false
+        type: integer
+
   - name: get_type_hierarchy
-    description: "Show supertypes and/or subtypes of a class or interface."
+    description: "Show supertypes and/or subtypes of a class or interface. Use direction=supertypes for ancestors, direction=subtypes for descendants."
     purposes: [explore, decide]
+    parameters:
+      - name: symbol
+        required: true
+        type: string
+      - name: direction
+        required: false
+        type: string
+        values: [supertypes, subtypes]
+
   - name: get_class_outline
-    description: "Get the full API of any class by fully-qualified name including library classes and inherited members."
+    description: "Get the full API of any class by fully-qualified name, including library/JDK classes and optionally inherited members."
     purposes: [explore, decide]
+    parameters:
+      - name: class_name
+        required: true
+        type: string
+      - name: include_inherited
+        required: false
+        type: boolean
+
   - name: get_documentation
-    description: "Get Javadoc or KDoc for a symbol by fully-qualified name."
+    description: "Get Javadoc or KDoc for a symbol by fully-qualified name. Use get_symbol_info when only file+line position is known."
     purposes: [explore, decide]
+    parameters:
+      - name: symbol
+        required: true
+        type: string
+      - name: file
+        required: false
+        type: string
+      - name: line
+        required: false
+        type: integer
+
   - name: get_symbol_info
-    description: "Get documentation and declaration for the symbol at a given file position."
+    description: "Get documentation and declaration for the symbol at a given file position. IntelliJ Quick Documentation equivalent."
     purposes: [explore, decide]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: true
+        type: integer
+
   - name: get_file_outline
-    description: "Get the structure of a file — classes, methods, fields with line numbers."
+    description: "Get the structure of a file — classes, methods, fields with line numbers. Use instead of cat/read for structural overview."
     purposes: [explore]
+    parameters:
+      - name: path
+        required: true
+        type: string
+
   - name: get_active_file
-    description: "Get the path and content of the currently active editor file."
+    description: "Get the path and content of the currently active editor file under the cursor."
     purposes: [explore]
+
   - name: get_open_editors
-    description: "List all currently open editor tabs."
+    description: "List all currently open editor tabs. Use instead of ls for IDE open files."
     purposes: [explore]
+
   - name: get_available_actions
-    description: "Get quick-fix and intention action names available at a specific file and line."
+    description: "Get quick-fix and intention action names available at a specific file and line. Use before apply_action."
     purposes: [explore, implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: true
+        type: integer
+      - name: symbol
+        required: false
+        type: string
+
   - name: get_project_info
     description: "Get project name, SDK, modules, and overall structure."
     purposes: [explore, decide]
+
   - name: get_project_modules
-    description: "Returns all modules in the project with their types and dependency info."
+    description: "Returns all modules in the project with their types and dependency counts."
     purposes: [explore, decide]
+
   - name: get_project_dependencies
-    description: "Returns all library dependencies defined in the project."
+    description: "Returns all library dependencies defined in the project, optionally filtered by module."
     purposes: [explore, decide]
+    parameters:
+      - name: module
+        required: false
+        type: string
+
   - name: get_indexing_status
     description: "Check whether IntelliJ indexing is in progress; optionally wait until complete."
     purposes: [explore]
+    parameters:
+      - name: wait
+        required: false
+        type: boolean
 
   # ── implement ──
   - name: refactor
-    description: "Rename or safe-delete a symbol using IntelliJ refactoring engine. Updates all references across the project."
+    description: "Rename or safe-delete a symbol using IntelliJ refactoring engine. Updates ALL references across the project — better than sed/grep for renames."
     purposes: [implement]
+    parameters:
+      - name: operation
+        required: true
+        type: string
+        values: [rename, safe_delete]
+      - name: file
+        required: true
+        type: string
+      - name: symbol
+        required: true
+        type: string
+      - name: new_name
+        required: false
+        type: string
+
   - name: replace_symbol_body
-    description: "Replace the entire definition of a symbol (method, class, field) by name."
+    description: "Replace the entire definition of a symbol (method, class, field) by name. No line numbers needed. Auto-formats and optimizes imports."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: symbol
+        required: true
+        type: string
+      - name: new_body
+        required: true
+        type: string
+
   - name: insert_before_symbol
-    description: "Insert content before a symbol definition. PSI-aware — finds symbols reliably."
+    description: "Insert content before a symbol definition. PSI-aware — finds symbols by name, no line numbers needed. Auto-formats."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: symbol
+        required: true
+        type: string
+      - name: content
+        required: true
+        type: string
+
   - name: insert_after_symbol
-    description: "Insert content after a symbol definition. PSI-aware — finds symbols reliably."
+    description: "Insert content after a symbol definition. PSI-aware — finds symbols by name, no line numbers needed. Auto-formats."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: symbol
+        required: true
+        type: string
+      - name: content
+        required: true
+        type: string
+
   - name: optimize_imports
-    description: "Manually remove unused imports and organize them according to code style config."
+    description: "Manually remove unused imports and organize them according to project code style config."
     purposes: [implement]
+    parameters:
+      - name: path
+        required: true
+        type: string
+
   - name: format_code
-    description: "Manually format a file using IntelliJ configured code style. Supports partial formatting."
+    description: "Manually format a file using IntelliJ configured code style. Supports partial formatting via start_line/end_line."
     purposes: [implement]
+    parameters:
+      - name: path
+        required: true
+        type: string
+      - name: start_line
+        required: false
+        type: integer
+      - name: end_line
+        required: false
+        type: integer
+
   - name: rename_file
-    description: "Rename a file in place without moving it. Does not update import statements."
+    description: "Rename a file in place without moving it. Does NOT update import statements — use refactor for reference-aware renames."
     purposes: [implement]
+    parameters:
+      - name: path
+        required: true
+        type: string
+      - name: new_name
+        required: true
+        type: string
+
   - name: move_file
-    description: "Move a file to a different directory using IntelliJ refactoring engine."
+    description: "Move a file to a different directory using IntelliJ refactoring engine. Language-aware update of imports and references. Better than bash mv."
     purposes: [implement]
+    parameters:
+      - name: path
+        required: true
+        type: string
+      - name: destination
+        required: true
+        type: string
+
   - name: open_in_editor
-    description: "Open a file in the editor, optionally navigating to a specific line."
+    description: "Open a file in the editor, optionally navigating to a specific line and focusing."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: false
+        type: integer
+
   - name: apply_action
-    description: "Invoke a named IDE quick-fix or intention action at a specific file and line."
+    description: "Invoke a named IDE quick-fix or intention action at a specific file and line. Action names from get_highlights or get_available_actions."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: true
+        type: integer
+      - name: action_name
+        required: true
+        type: string
+      - name: dry_run
+        required: false
+        type: boolean
+
   - name: apply_quickfix
-    description: "Apply an IntelliJ quick-fix by inspection ID at a specific file and line."
+    description: "Apply an IntelliJ quick-fix by inspection ID at a specific file and line. inspection_id from run_inspections output."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: true
+        type: integer
+      - name: inspection_id
+        required: true
+        type: string
+
   - name: get_action_options
-    description: "Run an intention action and capture any dialog it shows without applying changes."
+    description: "Run an intention action and capture any dialog it shows without applying changes. Use before apply_action for actions with dialogs."
     purposes: [implement]
+    parameters:
+      - name: file
+        required: true
+        type: string
+      - name: line
+        required: true
+        type: integer
+      - name: action_name
+        required: true
+        type: string
+
   - name: reload_from_disk
-    description: "Force IntelliJ to refresh a file or directory from disk."
+    description: "Force IntelliJ to refresh a file or directory from disk, picking up external changes. Use after git pull/checkout or external edits."
     purposes: [implement]
+    parameters:
+      - name: path
+        required: false
+        type: string
+      - name: paths
+        required: false
+        type: array
+
   - name: reload_project_model
-    description: "Re-sync the project model for every registered external build system."
+    description: "Re-sync the project model for all registered build systems (Gradle, Maven, SBT, BSP). Use after editing build files or rebasing."
     purposes: [implement]
 
   # ── validate (includes evaluate + report sub-activities per ADR-005) ──
   - name: get_compilation_errors
-    description: "Fast compilation error check using cached daemon results. Lightweight — no full build."
+    description: "Fast compilation error check using cached daemon results. Lightweight — no full build. Use after edits to verify no compile errors."
     purposes: [validate]
+    parameters:
+      - name: path
+        required: false
+        type: string
+
   - name: get_problems
-    description: "Get cached editor problems for open files at all severity levels."
+    description: "Get cached editor problems for open files at all severity levels. Returns errors, warnings, weak warnings with available quick-fixes."
     purposes: [validate]
+    parameters:
+      - name: path
+        required: false
+        type: string
+
   - name: get_highlights
-    description: "Get cached editor highlights for open files. Richer than get_problems — includes inspections."
+    description: "Get cached editor highlights for open files. Richer than get_problems — includes inspections, intentions, and quick-fix action names."
     purposes: [validate]
+    parameters:
+      - name: path
+        required: false
+        type: string
+      - name: limit
+        required: false
+        type: integer
+      - name: start_line
+        required: false
+        type: integer
+      - name: end_line
+        required: false
+        type: integer
+
   - name: get_coverage
-    description: "Retrieve code coverage data, optionally filtered by file or class."
+    description: "Retrieve code coverage data, optionally filtered by file or class. Requires prior test run with coverage enabled."
     purposes: [validate]
+    parameters:
+      - name: file
+        required: false
+        type: string
+
   - name: build_project
-    description: "Trigger incremental compilation of the project or a specific module."
+    description: "Trigger incremental compilation of the project or a specific module. Returns build result with error/warning counts."
     purposes: [validate]
+    parameters:
+      - name: module
+        required: false
+        type: string
+
   - name: read_build_output
-    description: "Read output from a tab in the Build tool window (Gradle/Maven/compiler output)."
+    description: "Read output from a tab in the Build tool window (Gradle/Maven/compiler output). Paginate with offset."
     purposes: [validate]
+    parameters:
+      - name: tab_name
+        required: false
+        type: string
+      - name: max_chars
+        required: false
+        type: integer
+      - name: offset
+        required: false
+        type: integer
 
   # ── git ──
   - name: git_diff
-    description: "Show changes as a diff. Auto-fetches from origin when comparing against remote."
+    description: "Show changes as a diff. Auto-fetches from origin when comparing against remote. Supports staged-only, stat-only, and file-scoped diffs."
     purposes: [explore, validate]
+    parameters:
+      - name: staged
+        required: false
+        type: boolean
+      - name: commit
+        required: false
+        type: string
+      - name: path
+        required: false
+        type: string
+      - name: stat_only
+        required: false
+        type: boolean
+
   - name: git_status
-    description: "Show working tree status including branch tracking info and stash count."
+    description: "Show working tree status including branch tracking info and stash count. Use verbose for untracked files."
     purposes: [explore, validate]
+    parameters:
+      - name: verbose
+        required: false
+        type: boolean
+      - name: repo
+        required: false
+        type: string
+
+  # ── disabled but useful for intent matching ──
+  - name: find_file
+    description: "Find files by name using IntelliJ filename index. Supports substring, camel-case, and wildcard matching. Use instead of find/ls for file lookups."
+    enabled: false
+    purposes: [explore]
+    parameters:
+      - name: query
+        required: true
+        type: string
+      - name: scope
+        required: false
+        type: string
+        values: [project, production, tests, libraries, all]
+      - name: limit
+        required: false
+        type: integer

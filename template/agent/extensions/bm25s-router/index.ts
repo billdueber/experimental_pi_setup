@@ -26,6 +26,7 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import { log } from "../../utils/routing-logger";
 import { emitStep, getActiveChainId } from "../../logging/routing-trace";
+import { enrichQuery, getCursorResolution, type CursorResolution } from "../routing-hooks/resolution";
 
 // ── Phase vocabulary (duplicated from routing-hooks per ADR-005) ──
 
@@ -58,8 +59,9 @@ function detectPhase(entries: any[]): Phase | null {
 
 // ── Task extraction ─────────────────────────────────────────────
 
-/** Extract a query string from the last assistant or user message. */
-function extractTask(entries: any[]): string | null {
+/** Extract a query string from the last assistant or user message.
+ *  Optionally enriched with cursor resolution context if available. */
+function extractTask(entries: any[], resolution?: CursorResolution | null): string | null {
   let lastAssistant: string | null = null;
   let lastUser: string | null = null;
 
@@ -75,10 +77,15 @@ function extractTask(entries: any[]): string | null {
   }
 
   // Prefer assistant message — agent describes intent before calling tools
-  if (lastAssistant && lastAssistant.length > 10) return lastAssistant.trim();
-  // Fallback to user message
-  if (lastUser && lastUser.length > 10) return lastUser.trim();
-  return null;
+  let raw: string | null = null;
+  if (lastAssistant && lastAssistant.length > 10) raw = lastAssistant.trim();
+  else if (lastUser && lastUser.length > 10) raw = lastUser.trim();
+
+  // Enrich with cursor resolution if available
+  if (raw && resolution) {
+    return enrichQuery(raw, resolution);
+  }
+  return raw;
 }
 
 /** Check if a task string contains enough substance to query. */
@@ -266,7 +273,9 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     }
 
     const entries = ctx.sessionManager.getEntries();
-    const task = extractTask(entries);
+    // Read cursor resolution from shared module (set by routing-hooks L0)
+    const cursorResolution: CursorResolution | null = getCursorResolution();
+    const task = extractTask(entries, cursorResolution);
 
     if (!task || !isValidTask(task)) {
       totalQueriesSkipped++;

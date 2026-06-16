@@ -401,7 +401,7 @@ describe("Layer 3: Bash blocking", () => {
       input: { command: "cat src/main.ts" },
     }) as any;
     expect(result.block).toBe(true);
-    expect(result.reason).toContain("read tool");
+    expect(result.reason).toContain("get_file_outline");
   });
 
   it("blocks head on first call", async () => {

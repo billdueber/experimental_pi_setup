@@ -42,7 +42,13 @@ export function createMockPi(): MockPiInstance {
   const sendMessage = vi.fn();
   const sessionManager = {
     getEntries: vi.fn().mockReturnValue([]),
+    get: vi.fn().mockReturnValue(undefined),
+    set: vi.fn(),
+    _data: {} as Record<string, any>,
   };
+  // Wire get/set to _data for controllable test behavior
+  sessionManager.get.mockImplementation((key: string) => sessionManager._data[key]);
+  sessionManager.set.mockImplementation((key: string, value: any) => { sessionManager._data[key] = value; });
   const registeredTools: any[] = [];
   const registeredCommands: any[] = [];
 

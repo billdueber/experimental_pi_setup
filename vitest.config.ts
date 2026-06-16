@@ -19,6 +19,23 @@ export default defineConfig({
         __dirname,
         "tests/helpers/pi-stub.ts"
       ),
+      // Allow extensions to import sibling logging module
+      "../../logging/routing-trace": path.resolve(
+        __dirname,
+        "template/agent/extensions/logging/routing-trace.ts"
+      ),
+      "../../utils/routing-logger": path.resolve(
+        __dirname,
+        "template/agent/extensions/utils/routing-logger.ts"
+      ),
+      "../utils/routing-logger": path.resolve(
+        __dirname,
+        "template/agent/extensions/utils/routing-logger.ts"
+      ),
+      "../routing-logger": path.resolve(
+        __dirname,
+        "template/agent/extensions/utils/routing-logger.ts"
+      ),
     },
   },
 });

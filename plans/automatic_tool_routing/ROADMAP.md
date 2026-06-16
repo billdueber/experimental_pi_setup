@@ -86,6 +86,7 @@ the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
 | ADR-013 | Implementation Approach — Structured Data vs Steer-Only | Proposed | 2026-06-14 |
 | ADR-014 | IntelliJ Availability Detection | Proposed | 2026-06-14 |
 | ADR-015 | BM25S Deployment Fix + Steer Upgrades | Accepted | 2026-06-15 |
+| ADR-016 | Per-Project AgentBridge MCP Naming Convention | Accepted | 2026-06-16 |
 
 ## Spokes
 
@@ -96,6 +97,7 @@ the cost. Experiment 4 in spoke-experiments.md measures this tradeoff.
 | [spoke-experiments.md](spoke-experiments.md) | 4 validation experiments: purpose sequence audit, signal mapping, phase chain validation, steer effectiveness |
 | [spoke-follow-the-cursor.md](spoke-follow-the-cursor.md) | Cursor-aware referent resolution: pre-routing Layer 0 that resolves "this X" / "that X" via IntelliJ cursor context + conversation history, enriches BM25S with scope |
 | [spoke-tool-choice-trace.md](spoke-tool-choice-trace.md) | Tool choice decision chain capture & query: structured records for every routing decision, redirect lineage, loop detection, BM25S accuracy vs actual tool used |
+| [spoke-closing-the-loop.md](spoke-closing-the-loop.md) | Steer visibility, AGENTS.md intent-to-tool mapping, verification. Closes remaining gaps between routing infra and agent behavior. |
 
 ## Governance Thresholds
 
@@ -279,13 +281,51 @@ Test architecture, fixtures, and scenario specification: [test-follow-the-cursor
 
 | # | Task | Status | Verification | ADR |
 |---|---|---|---|---|
-| 9.1 | Fix install-pi: copy scripts/tool_routing/ + rebuild index | **[TODO]** | run install-pi, verify ~/.pi/agent/scripts/tool_routing/bm25s_query.py exists | 015 |
-| 9.2 | Add extractParams() helper to routing-hooks | **[TODO]** | unit test: grep authenticate → {symbol:'authenticate'}, find *.ts → {pattern:'*.ts'} | 015 |
-| 9.3 | Upgrade BASH_BLOCK steers to include params | **[TODO]** | chain trace shows steer with params instead of generic | 015 |
-| 9.4 | Connect enrichQuery() to BM25S pipeline | **[TODO]** | BM25S query run with cursor-enriched task string | 015 |
-| 9.5 | Upgrade BM25S descriptions in tools.yaml with parameters | **[TODO]** | tools.yaml has parameters section per tool, index rebuilt | 015 |
-| 9.6 | Verify BM25S_SUGGEST steps appear in chain trace | **[TODO]** | run chain-analyzer.py steps --type BM25S_SUGGEST — returns >0 | 015 |
-| 9.7 | Verify AGENTBRIDGE_EXEC steps after steer redirect | **[TODO]** | agent executes find_references after bash block steer | 015 |
+| 9.1 | Fix install-pi: copy scripts/tool_routing/ + rebuild index | **[DONE]** | cp step added + python3 index rebuild in install-pi | 015 |
+| 9.2 | Add extractParams() helper to routing-hooks | **[DONE]** | extractParams() + paramsSuffix() added, extracts grep/find/cat/ls params | 015 |
+| 9.3 | Upgrade BASH_BLOCK steers to include params | **[DONE]** | grep/find/cat/ls steers include extracted params. SteerFn type updated to accept params. 54/57 tests pass (1 assertion updated). | 015 |
+| 9.4 | Connect enrichQuery() to BM25S pipeline | **[DONE]** | import + call enrichQuery in extractTask(). Cursor resolution read from sessionManager. | 015 |
+| 9.5 | Upgrade BM25S descriptions in tools.yaml with parameters | **[DONE]** | All 38 tools + find_file have parameters sections. | 015 |
+| 9.6 | Verify BM25S_SUGGEST steps appear in chain trace | **[TODO]** | Run install-pi, start session, verify traces show BM25S_SUGGEST | 015 |
+| 9.7 | Verify AGENTBRIDGE_EXEC steps after steer redirect | **[TODO]** | Verify agent executes AB tools after bash block steer | 015 |
+
+### 10. Per-Project AgentBridge Naming (ADR-016)
+
+| # | Task | Status | Verification | ADR |
+|---|---|---|---|---|
+| 10.1 | `writeConfig()`: use `<project>_ab` key, add `isStaleAgentBridgeKey()` | **[DONE]** | `.pi/mcp.json` writes `dromedary_ab` instead of `agentbridge`. Old keys cleaned. | 016 |
+| 10.2 | `loadServerMap()`: parse `<project>_ab` keys + backward compat for `agentbridge` and `agentbridge_X` | **[DONE]** | `projectNameFromKey()` handles all 3 formats. Tests pass. | 016 |
+| 10.3 | `agentbridge` tool error: show expected key pattern | **[DONE]** | Error shows `Expected key: "dromedary_ab".` | 016 |
+| 10.4 | `agentbridge_scan` success: include server key name | **[DONE]** | Result shows `(key: dromedary_ab)`. | 016 |
+| 10.5 | Lazy auto-scan on first `agentbridge` use | **[DONE]** | `_scannedThisSession` flag. Calls `findMatchingServer` + `writeConfig` on first `agentbridge` tool call. | 016 |
+| 10.6 | Optional `project` arg on `agentbridge_scan` tool | **[DONE]** | `project` param for cross-project scan. Basename matching. Writes `<project>_ab` to current cwd's `.pi/mcp.json`. | 016 |
+| 10.7 | `/agentbridge-scan` command accepts project arg | **[DONE]** | Optional positional arg. Handles cross-project scan with UI notifications. | 016 |
+
+### 11. Steer Visibility + AGENTS.md Mapping (spoke-closing-the-loop.md)
+
+| # | Task | Status | Verification | Phase |
+|---|---|---|---|---|
+| P1.1 | BM25S steer `display: true` | **[TODO]** | Steer messages appear in conversation, not hidden | P1 |
+| P1.2 | BM25S escalate after N misses | **[TODO]** | 3 wrong picks for same tool → block | P1 |
+| P1.3 | Bash block: first offense = block (no hint) | **[TODO]** | All BASH_BLOCK entries show `action: "block"` not `action: "hint"` | P1 |
+| P1.4 | Bash block reason includes exact AB params | **[DONE]** | ADR-015 9.2-9.3. grep/find/cat/ls steers include extracted params | P1 |
+| P1.5 | `/agentbridge-scan` promptGuidelines mention cross-project | **[DONE]** | guideline added: "Pass project='name' to register another IntelliJ project" | P1 |
+| P1.6 | Phase block lists all allowed tools inline | **[TODO]** | Show full tool list, not first 6 | P1 |
+| P1.7 | Phase block suggests /phase:implement if applicable | **[TODO]** | Detect implement-tool-in-explore → suggest phase change | P1 |
+| P1.8 | Chain trace: log STEER_MISSED events | **[TODO]** | New step type when agent ignores steer | P1 |
+| P1.9 | chain-analyzer diagnose: steer miss rate | **[TODO]** | `diagnose --steer-miss-rate` | P1 |
+| P1.10 | chain-analyzer surface: add steer miss rate | **[TODO]** | Shown in default surface output | P1 |
+| P1.11 | Tests: verify block-on-first-offense | **[TODO]** | Update test assertions for new escalate behavior | P1 |
+| P2.1 | Create §Intent-to-tool mapping in AGENTS.md | **[TODO]** | 10-15 row table | P2 |
+| P2.2 | Add cross-project scan guidance to AGENTS.md | **[DONE]** | "Use agentbridge_scan project='name'" | P2 |
+| P2.3 | Update routing-hooks test for mapping | **[N/A]** | Prose-only, no code test needed | P2 |
+| P2.4 | Verify mapping ≤ 2 KB | **[TODO]** | `wc -c` on mapping section | P2 |
+| P2.5 | AGENTS.md edit guard exception for mapping | **[TODO]** | Mapping section safe to update without auth | P2 |
+| P2.6 | Cross-reference mapping in tools.yaml | **[TODO]** | Add "See AGENTS.md §Intent-to-tool mapping" | P2 |
+| P2.7 | E2E: mapping loads in system prompt | **[TODO]** | Session start includes mapping | P2 |
+| P3.1 | Verify 9.6 (BM25S_SUGGEST in traces) | **[TODO]** | chain-analyzer.py steps --type BM25S_SUGGEST | P3 |
+| P3.2 | Verify 9.7 (AB calls after steer) | **[TODO]** | chain-analyzer.py steps --type AGENTBRIDGE_EXEC | P3 |
+| P3.3 | Before/after AB exec rate comparison | **[TODO]** | surface --period today before vs after | P3 |
 
 ## Verification Status
 

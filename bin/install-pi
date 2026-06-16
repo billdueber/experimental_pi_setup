@@ -388,6 +388,38 @@ fi
 
 
 # ============================================================================
+# Copy tool routing scripts
+#===========================================================================
+log "Copying tool routing scripts..."
+SCRIPTS_SRC="$SETUP_DIR/scripts/tool_routing"
+SCRIPTS_DEST="$PI_AGENT_DIR/scripts/tool_routing"
+if [[ -d "$SCRIPTS_SRC" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would copy scripts from $SCRIPTS_SRC to $SCRIPTS_DEST"
+  else
+    mkdir -p "$SCRIPTS_DEST"
+    cp "$SCRIPTS_SRC/bm25s_query.py" "$SCRIPTS_DEST/" 2>/dev/null || warn "bm25s_query.py not found"
+    cp "$SCRIPTS_SRC/tools.yaml" "$SCRIPTS_DEST/" 2>/dev/null || warn "tools.yaml not found"
+    cp "$SCRIPTS_SRC/chain-analyzer.py" "$SCRIPTS_DEST/" 2>/dev/null || warn "chain-analyzer.py not found"
+    cp "$SCRIPTS_SRC/requirements.txt" "$SCRIPTS_DEST/" 2>/dev/null || warn "requirements.txt not found"
+    # Pre-build BM25S index so first query is fast
+    if command -v python3 &>/dev/null; then
+      log "Pre-building BM25S index..."
+      cd "$SCRIPTS_DEST" && python3 -c "
+import sys, yaml
+sys.path.insert(0, '.')
+from bm25s_query import build_index
+build_index('tools.yaml')
+" 2>/dev/null && ok "BM25S index built" || warn "BM25S index build skipped (deps may be missing)"
+    fi
+    ok "Tool routing scripts copied to $SCRIPTS_DEST/"
+  fi
+else
+  warn "No tool routing scripts found at $SCRIPTS_SRC"
+fi
+
+
+# ============================================================================
 # Provider Configuration
 # ============================================================================
 

@@ -5,7 +5,7 @@
  * Called before Layer 1-3 routing enforcement.
  */
 
-import { log } from "../routing-logger";
+import { log } from "../utils/routing-logger";
 
 type SEType = "FILE" | "CLASS" | "METHOD" | "FUNCTION" | "VARIABLE" | "FIELD" | "INTERFACE" | "ENUM" | "CASE" | "LOOP" | "BLOCK" | "LINE";
 
@@ -229,6 +229,22 @@ export function enrichQuery(originalQuery: string, resolution: CursorResolution 
 
   // Clean up extra whitespace
   return enriched.replace(/\s+/g, " ").trim();
+}
+
+// ── Shared state: cursor resolution (cross-extension, module-level) ──
+// routing-hooks stores after Layer 0 detection; bm25s-router reads for enrichQuery.
+// Module-level keeps it ephemeral (per-turn), not persisted to session.
+
+let _cursorResolution: CursorResolution | null = null;
+
+/** Store current cursor resolution for BM25S enrichment. */
+export function setCursorResolution(res: CursorResolution | null): void {
+  _cursorResolution = res;
+}
+
+/** Read current cursor resolution. Returns null if not set or stale. */
+export function getCursorResolution(): CursorResolution | null {
+  return _cursorResolution;
 }
 
 // ── Main resolver ────────────────────────────────────────────────────

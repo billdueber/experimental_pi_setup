@@ -1,8 +1,7 @@
-<skill name="slack-export" location="skill path: .pi/agent/skills/slack-export/SKILL.md">
-
-Export Slack channel history from the Slack web app via browser-context API calls.
-Uses the user's own session token -- no admin, no API app needed.
-Supports full export, incremental update, and user name resolution.
+---
+name: "slack-export"
+description: "Export Slack channel via browser-context API calls."
+---
 
 ## Prerequisites
 

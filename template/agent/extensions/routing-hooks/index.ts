@@ -207,7 +207,7 @@ export default function routingHooks(pi: ExtensionAPI) {
       if (p) readPaths.add(p);
     }
 
-    // ── P8: PostToolUse — close chain on bash/ctx execution ─────
+    // ── PostToolUse — close chain on bash/ctx execution ──────────
     if (event.toolName === "bash") {
       const cmd = (event.input as any).command ?? "";
       emitStep({
@@ -249,22 +249,6 @@ export default function routingHooks(pi: ExtensionAPI) {
       tool_name: toolName,
       args_snapshot: JSON.stringify(event.input).slice(0, 200),
     });
-
-    // ── Log every tool call attempt ──────────────────────────────
-
-    if (event.toolName === "agentbridge") {
-      const input = event.input as any;
-      logToolCall(input.tool as string, { args: input.args }, phase);
-    } else if (event.toolName === "bash") {
-      logBashCommand((event.input as any).command ?? "", phase);
-    } else {
-      log("ab", "call", event.toolName, phase,
-        `native tool call: ${event.toolName}`, {
-          input: (event.input as any)?.path
-            ? { path: (event.input as any).path }
-            : null,
-        });
-    }
 
     // ── Layer 1: Safety gate — missing referent + mutating tool ──
 

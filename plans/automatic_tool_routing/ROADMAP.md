@@ -327,14 +327,14 @@ Implementation of spoke-tool-choice-trace.md. Status: **[IN PROGRESS]** — P1 d
 
 | # | Task | Status | Verification |
 |---|---|---|---|
-| 8.1 | routing-trace.ts shared module (startChain, emitStep, closeChain, abortChain, _flush) | **[DONE]** | 22 unit tests pass. JSONL writes to ~/.pi/agent/logs/routing-chains-*.jsonl with 10MB rotation. |
-| 8.2 | routing-hooks chain capture (8 points: REQUESTED_TOOL, SAFETY_GATE, PHASE_CHECK, BASH_BLOCK, REDIRECT, EDIT_GATE, CTX_EXEC, BASH_EXEC) | **[DONE]** | All 8 points instrumented in routing-hooks/index.ts. Chain starts in PreToolUse, closes in tool_result. |
-| 8.3 | agentbridge-router AGENTBRIDGE_EXEC capture | **[DONE]** | All execute paths (success, error, connection failure, invalid args) emit AGENTBRIDGE_EXEC + closeChain. |
-| 8.4 | bm25s-router BM25S_SUGGEST + BM25S_LEARN capture | **[DONE]** | After BM25S query: BM25S_SUGGEST. On correction: BM25S_LEARN. |
-| 8.5 | utils/routing-logger.ts legacy shim | **[DONE]** | Backward-compat shim so existing extension imports don't fail. |
-| 8.6 | chain-analyzer.py CLI | **P2** | Script created at scripts/tool_routing/chain-analyzer.py. 8 commands: surface, chains, chain, steps, agg, diagnose, import, export, watch. |
-| 8.7 | SQLite import/export | **P2** | `import --jsonl` and `export --sqlite` commands in chain-analyzer.py. |
-| 8.8 | E2E: tool call through all 3 extensions | **P3** | Not yet verified — requires real pi runtime or integration test harness. |
-| 8.9 | Rotation boundary test | **P3** | Rotation test skipped for now (requires 10MB+ synthetic data). |
-| 8.10 | Watch command | **P2** | `watch --tail` in chain-analyzer.py. Live tails latest JSONL. |
+| 8.1 | routing-trace.ts shared module | **[DONE]** | 22 unit tests pass. JSONL writes to ~/.pi/agent/logs/routing-chains-*.jsonl. |
+| 8.2 | routing-hooks chain capture (8 points) | **[DONE]** | All 8 capture points instrumented. |
+| 8.3 | agentbridge-router AGENTBRIDGE_EXEC capture | **[DONE]** | All execute paths emit step + closeChain. |
+| 8.4 | bm25s-router BM25S_SUGGEST + BM25S_LEARN capture | **[DONE]** | On query: BM25S_SUGGEST. On correction: BM25S_LEARN. |
+| 8.5 | utils/routing-logger.ts legacy shim | **[DONE]** | Backward-compat shim. |
+| 8.6 | chain-analyzer.py CLI | **P2** | 9 commands: surface, chains, chain, steps, agg, diagnose, import, export, watch. |
+| 8.7 | SQLite import/export | **P2** | `import --jsonl` and `export --sqlite` commands. |
+| 8.8 | E2E: tool call through all 3 extensions | **P3** | Not yet verified. |
+| 8.9 | Rotation boundary test | **P3** | Skipped (needs 10MB+ synthetic data). |
+| 8.10 | Watch command | **P2** | `watch --tail` live tails latest JSONL. |
 ```

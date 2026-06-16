@@ -19,6 +19,7 @@ import * as path from "node:path";
 import * as http from "node:http";
 import { parse as parseYaml } from "yaml";
 import { log, logToolCall } from "../../utils/routing-logger";
+import { emitStep, closeChain, getActiveChainId } from "../../logging/routing-trace";
 
 const PORT_RANGE_START = 8642;
 const PORT_RANGE_END = 8662;
@@ -369,6 +370,7 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
         args: string;
         project?: string;
       };
+      const startTime = Date.now();
 
       logToolCall(tool, { args: argsStr?.slice(0, 200), project: overrideProject }, null);
 
@@ -376,6 +378,15 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
       try {
         parsedArgs = JSON.parse(argsStr);
       } catch {
+        emitStep({
+          type: "AGENTBRIDGE_EXEC",
+          tool_name: tool,
+          args: argsStr?.slice(0, 200),
+          success: false,
+          error: "invalid JSON args",
+          duration_ms: Date.now() - startTime,
+        });
+        closeChain(tool, false);
         log("ab", "error", tool, null, "invalid JSON args", { argsStr: argsStr?.slice(0, 200) });
         return {
           content: [
@@ -423,6 +434,17 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
 
         if (response?.error) {
           const msg = response.error.message || JSON.stringify(response.error);
+          emitStep({
+            type: "AGENTBRIDGE_EXEC",
+            tool_name: tool,
+            args: argsStr?.slice(0, 200),
+            project: server.projectName,
+            port: server.port,
+            success: false,
+            error: msg.slice(0, 200),
+            duration_ms: Date.now() - startTime,
+          });
+          closeChain(tool, false);
           log("ab", "error", tool, null, `AB error: ${msg.slice(0, 200)}`);
           return {
             content: [
@@ -437,6 +459,17 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
 
         const result = response?.result;
         if (!result) {
+          emitStep({
+            type: "AGENTBRIDGE_EXEC",
+            tool_name: tool,
+            args: argsStr?.slice(0, 200),
+            project: server.projectName,
+            port: server.port,
+            success: false,
+            error: "empty response",
+            duration_ms: Date.now() - startTime,
+          });
+          closeChain(tool, false);
           log("ab", "error", tool, null, "empty response from AB");
           return {
             content: [
@@ -449,6 +482,17 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
           };
         }
 
+        emitStep({
+          type: "AGENTBRIDGE_EXEC",
+          tool_name: tool,
+          args: argsStr?.slice(0, 200),
+          project: server.projectName,
+          port: server.port,
+          success: true,
+          error: null,
+          duration_ms: Date.now() - startTime,
+        });
+        closeChain(tool, true);
         log("ab", "pass", tool, null, `AB call succeeded`);
         return {
           content:
@@ -457,6 +501,17 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
             ],
         };
       } catch (err: any) {
+        emitStep({
+          type: "AGENTBRIDGE_EXEC",
+          tool_name: tool,
+          args: argsStr?.slice(0, 200),
+          project: server?.projectName ?? null,
+          port: server?.port ?? null,
+          success: false,
+          error: `connection failed: ${err.message?.slice(0, 200)}`,
+          duration_ms: Date.now() - startTime,
+        });
+        closeChain(tool, false);
         log("ab", "error", tool, null, `connection failed: ${err.message?.slice(0, 200)}`);
         return {
           content: [

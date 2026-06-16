@@ -8,11 +8,15 @@
  *
  * Phase detection: scans recent conversation for agent's declared phase.
  * AGENTS.md tells the agent to self-declare phase at transitions.
+ *
+ * Chain DAG capture: instruments all 8 capture points from
+ * spoke-tool-choice-trace.md for tool choice decision tracing.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { log, logToolCall, logBashCommand } from "../../utils/routing-logger";
+import { startChain, emitStep, closeChain, getActiveChainId } from "../../logging/routing-trace";
 
 // ── Phase vocabulary ───────────────────────────────────────────
 
@@ -67,8 +71,8 @@ const PHASE_TOOLS: Record<Phase, Set<string>> = {
     "get_coverage", "build_project", "read_build_output",
     "git_diff", "git_status",
   ]),
-  handoff: new Set([]),  // no agentbridge tools in handoff
-  archive: new Set([]),  // no agentbridge tools in archive
+  handoff: new Set([]),
+  archive: new Set([]),
 };
 
 // ── Bash blocking rules ────────────────────────────────────────
@@ -159,9 +163,7 @@ function stripQuoted(cmd: string): string {
     .replace(/'[^'\\]*(?:\\.[^'\\]*)*'/g, "''");
 }
 
-/** Scan recent conversation for the agent's declared phase. */
 function detectPhase(entries: any[]): Phase | null {
-  // Scan last 10 assistant messages for phase declaration
   let scanned = 0;
   for (let i = entries.length - 1; i >= 0 && scanned < 10; i--) {
     const e = entries[i];
@@ -176,16 +178,13 @@ function detectPhase(entries: any[]): Phase | null {
   return null;
 }
 
-/** Check if the agent's last message contains vague referents. */
 function hasMissingReferent(entries: any[]): boolean {
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
     if (e.type === "message" && e.role === "assistant") {
       const text: string = e.content ?? "";
-      // Only flag if the message is short (< 200 chars) AND has a vague referent —
-      // long messages with "this" are usually fine (they explain what "this" is)
       if (text.length < 200 && MISSING_REFERENT.test(text)) return true;
-      return false; // only check the most recent assistant message
+      return false;
     }
   }
   return false;
@@ -207,11 +206,49 @@ export default function routingHooks(pi: ExtensionAPI) {
       const p = (event.input as any).path as string | undefined;
       if (p) readPaths.add(p);
     }
+
+    // ── P8: PostToolUse — close chain on bash/ctx execution ─────
+    if (event.toolName === "bash") {
+      const cmd = (event.input as any).command ?? "";
+      emitStep({
+        type: "BASH_EXEC",
+        command: cmd.slice(0, 200),
+        success: !event.error,
+        error_code: event.error ? 1 : 0,
+      });
+      closeChain("bash", !event.error);
+    } else if (["ctx_execute", "ctx_execute_file", "ctx_batch_execute"].includes(event.toolName)) {
+      emitStep({
+        type: "CTX_EXEC",
+        tool_name: event.toolName,
+        language: (event.input as any).language ?? null,
+        success: !event.error,
+      });
+      closeChain(event.toolName, !event.error);
+    }
   });
 
   pi.on("tool_call", async (event, ctx) => {
     const entries = ctx.sessionManager.getEntries();
     const phase = detectPhase(entries);
+
+    // ── P0: Start chain trace ────────────────────────────────────
+
+    const toolName = event.toolName === "agentbridge"
+      ? (event.input as any).tool as string
+      : event.toolName;
+    startChain({
+      phase: phase ?? undefined,
+      user_intent:
+        entries.length > 0
+          ? String(entries[entries.length - 1]?.content ?? "").slice(0, 200)
+          : undefined,
+    });
+    emitStep({
+      type: "REQUESTED_TOOL",
+      tool_name: toolName,
+      args_snapshot: JSON.stringify(event.input).slice(0, 200),
+    });
 
     // ── Log every tool call attempt ──────────────────────────────
 
@@ -240,6 +277,15 @@ export default function routingHooks(pi: ExtensionAPI) {
       const abTool = event.toolName === "agentbridge"
         ? (event.input as any).tool
         : null;
+      emitStep({
+        type: "SAFETY_GATE",
+        mutating: true,
+        has_missing_referent: true,
+        action: "block",
+        reason: "mutating tool + vague referent",
+        ab_tool: abTool,
+      });
+      closeChain(null, false);
       log("safety", "block", event.toolName, phase,
         "mutating tool blocked: vague referent",
         { abTool });
@@ -254,6 +300,13 @@ export default function routingHooks(pi: ExtensionAPI) {
     }
 
     if (isMutating) {
+      emitStep({
+        type: "SAFETY_GATE",
+        mutating: true,
+        has_missing_referent: false,
+        action: "allow",
+        reason: "mutating tool passed safety gate",
+      });
       log("safety", "pass", event.toolName, phase,
         "mutating tool passed safety gate");
     }
@@ -264,11 +317,25 @@ export default function routingHooks(pi: ExtensionAPI) {
       const tool = (event.input as any).tool as string;
       const allowed = PHASE_TOOLS[phase];
       if (allowed && !allowed.has(tool)) {
+        emitStep({
+          type: "PHASE_CHECK",
+          current_phase: phase,
+          tool,
+          allowed: false,
+          reason: `tool outside ${phase} toolset`,
+        });
+        emitStep({
+          type: "REDIRECT",
+          from_tool: tool,
+          to_tool: null,
+          reason: `phase check: ${tool} not in ${phase} allowlist`,
+          source: "routing-hooks/phase",
+        });
+        closeChain(null, false);
         log("phase", "steer", tool, phase,
           `tool outside ${phase} allowlist`, {
             allowed: [...allowed],
           });
-        // Don't block — steer instead. Phase declarations may be stale.
         pi.sendMessage(
           {
             customType: "routing-hint",
@@ -280,7 +347,15 @@ export default function routingHooks(pi: ExtensionAPI) {
           },
           { deliverAs: "steer" }
         );
+        return;
       } else {
+        emitStep({
+          type: "PHASE_CHECK",
+          current_phase: phase,
+          tool,
+          allowed: true,
+          reason: `tool allowed in ${phase}`,
+        });
         log("phase", "pass", tool, phase,
           `tool allowed in ${phase} phase`);
       }
@@ -304,6 +379,13 @@ export default function routingHooks(pi: ExtensionAPI) {
           hintCounts.set(rule.id, count);
           const steerText = resolveSteer(rule.steer, phase);
           if (count > (rule.escalateAfter ?? 0)) {
+            emitStep({
+              type: "BASH_BLOCK",
+              command: cmd.slice(0, 200),
+              rule: rule.id,
+              action: "block",
+            });
+            closeChain(null, false);
             log("bash", "block", rule.id, phase,
               `bash blocked after ${count} hints: ${cmd.slice(0, 80)}`, {
                 cmd: cmd.slice(0, 200),
@@ -314,6 +396,20 @@ export default function routingHooks(pi: ExtensionAPI) {
               reason: `[routing-hooks] ${steerText} (blocked after ${count} hints)`,
             };
           }
+          emitStep({
+            type: "BASH_BLOCK",
+            command: cmd.slice(0, 200),
+            rule: rule.id,
+            action: "hint",
+          });
+          emitStep({
+            type: "REDIRECT",
+            from_tool: "bash",
+            to_tool: null,
+            reason: `bash ${rule.id} hint`,
+            source: "routing-hooks/bash",
+          });
+          closeChain(null, false);
           log("bash", "hint", rule.id, phase,
             `bash hint #${count}: ${cmd.slice(0, 80)}`, {
               cmd: cmd.slice(0, 200),
@@ -341,15 +437,22 @@ export default function routingHooks(pi: ExtensionAPI) {
     // ── Read-before-edit enforcement ───────────────────────────
 
     if (isToolCallEventType("edit", event)) {
-      const path = (event.input as any).path as string | undefined;
-      if (path && !readPaths.has(path)) {
+      const editPath = (event.input as any).path as string | undefined;
+      if (editPath && !readPaths.has(editPath)) {
+        emitStep({
+          type: "EDIT_GATE",
+          action: "block",
+          reason: "no_prior_read",
+          file: editPath,
+        });
+        closeChain(null, false);
         log("scout", "block", "edit", phase,
-          `edit blocked: ${path} not read this session`, { path });
+          `edit blocked: ${editPath} not read this session`, { path: editPath });
         return {
           block: true,
           reason:
-            `[routing-hooks] edit requires prior read of ${path} ` +
-            `this session. Call read("${path}") first — edit needs exact byte match.`,
+            `[routing-hooks] edit requires prior read of ${editPath} ` +
+            `this session. Call read("${editPath}") first — edit needs exact byte match.`,
         };
       }
     }
@@ -357,10 +460,10 @@ export default function routingHooks(pi: ExtensionAPI) {
     // ── AGENTS.md edit gating ──────────────────────────────────
 
     if (event.toolName === "edit" || event.toolName === "write") {
-      const path = ((event.input as any).path as string) ?? "";
+      const agentsPath = ((event.input as any).path as string) ?? "";
       if (
-        /(^|\/)AGENTS\.md$/.test(path) &&
-        !/templates\/AGENTS\.md$/.test(path)
+        /(^|\/)AGENTS\.md$/.test(agentsPath) &&
+        !/templates\/AGENTS\.md$/.test(agentsPath)
       ) {
         const lastUser = [...entries]
           .reverse()
@@ -370,9 +473,18 @@ export default function routingHooks(pi: ExtensionAPI) {
           /\b(add|put|write|update|edit)\b.{0,50}\bAGENTS\.md\b/i.test(
             userText
           );
+        emitStep({
+          type: "EDIT_GATE",
+          action: authorized ? "allow" : "block",
+          reason: authorized ? "explicitly_authorized" : "agents_md_edit",
+          file: agentsPath,
+        });
+        if (!authorized) {
+          closeChain(null, false);
+        }
         log("scout", authorized ? "pass" : "block", event.toolName, phase,
           `AGENTS.md edit: ${authorized ? "authorized" : "blocked"}`, {
-            path,
+            path: agentsPath,
             authorized,
           });
         if (!authorized) {

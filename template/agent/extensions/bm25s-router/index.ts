@@ -25,6 +25,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import * as fs from "node:fs";
 import { log } from "../../utils/routing-logger";
+import { emitStep, getActiveChainId } from "../../logging/routing-trace";
 
 // ── Phase vocabulary (duplicated from routing-hooks per ADR-005) ──
 
@@ -288,6 +289,17 @@ export default function bm25sRouter(pi: ExtensionAPI) {
       log("bm25s", "query", tool, phase,
         `BM25S returned ${lastCandidates.length} candidates: ${lastCandidates.join(", ")}`,
         { candidates: lastCandidates });
+
+      // ── P3: Emit BM25S_SUGGEST step ────────────────────────────
+      emitStep({
+        type: "BM25S_SUGGEST",
+        task_query: task.slice(0, 200),
+        candidates: lastCandidates.map((t) => ({ tool: t })),
+        selected_tool: tool,
+        selected_in_top_k: lastCandidates.includes(tool),
+        phase: phase ?? undefined,
+      });
+
       lastQueryTask = task;
     }
 
@@ -331,6 +343,17 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     totalCorrectionsWritten++;
     log("bm25s", "steer", tool, phase,
       `correction recorded for ${tool} (chose outside BM25S recommendations)`);
+
+    // ── P4: Emit BM25S_LEARN step ────────────────────────────────
+    emitStep({
+      type: "BM25S_LEARN",
+      task: task.slice(0, 200),
+      used_tool: tool,
+      suggested_tools: lastCandidates,
+      user_corrected: tool,
+      phase: phase ?? undefined,
+    });
+
     dbg("Correction written");
   });
 

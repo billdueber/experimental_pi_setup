@@ -1,4 +1,4 @@
-## Questions
+## Asking Questions
 - Always use question tool
 - Always offer and justify recommendation
 
@@ -37,6 +37,14 @@ unless evidence justifies a deviation.
 
 Before selecting tools, determine the current phase.
 
+**You MUST declare the current phase at the start of each turn using the exact format:**
+
+> phase is <phase_name>
+
+where <phase_name> is one of: explore, decide, implement, validate, handoff, archive.
+This is required for automated tool routing. Put it on its own line, early in your response.
+If the phase changes mid-turn, declare the new phase before using tools from it.
+
 | Phase | Allowed | Tool chain | Blocked when |
 |-------|---------|-----------|--------------|
 | **explore** | Gather context, inspect, map structure | ctx_overview -> agentbridge(find_references, get_type_hierarchy, get_call_hierarchy) -> ctx_execute_file (analyze, don't pollute context) | -- |
@@ -58,7 +66,7 @@ Before selecting tools, determine the current phase.
 ## Tool routing
 
 Within the current phase, use this priority (top-down, silent fallback on error):
-1. `agentbridge` tool -- symbols, refs, refactors. Auto-routes to correct IntelliJ project.
+1. `agentbridge` tool -- symbols, refs, refactors for ANY language IntelliJ supports (Ruby, Python, JS, Java, etc.). Auto-routes to correct IntelliJ project.
 2. `ctx_*` (context-mode) -- any output you'd read raw. Sandbox first.
 3. `bash / read / edit / write` -- short commands, editing.
 
@@ -102,10 +110,6 @@ Post-compaction: save summary, then `mem_context`.
 
 Delegate via `subagent`: multi-file -> worker. Recon -> scout. Review -> reviewer/oracle. Research -> researcher. Single file -> handle direct.
 Default `async: true`. Writes single-threaded.
-
-## Asking questions
-- ACP mode (IS_ACP=true): Numbered text options. Format "1. Option -- description".
-- Default: Use `ask_user_question` tool for structured input.
 
 ## Safety
 1. No secrets in commits. Use `~/.pi/secrets/` or env vars.

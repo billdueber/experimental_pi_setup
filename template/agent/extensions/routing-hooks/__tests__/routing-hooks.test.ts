@@ -372,7 +372,7 @@ describe("Layer 3: Bash blocking", () => {
       toolName: "bash",
       input: { command: "grep onClick src/" },
     }) as any;
-    expect(result.reason).toContain("agentbridge/find_references");
+    expect(result.reason).toContain("search_symbols");
   });
 
   it("grep blocking message contains phase-aware ctx_execute suggestion in validate", async () => {
@@ -382,7 +382,7 @@ describe("Layer 3: Bash blocking", () => {
       toolName: "bash",
       input: { command: "grep onClick src/" },
     }) as any;
-    expect(result.reason).toContain("rg inside ctx_execute");
+    expect(result.reason).toContain("ctx_execute");
   });
 
   it("blocks find on first call", async () => {
@@ -396,6 +396,7 @@ describe("Layer 3: Bash blocking", () => {
 
   it("blocks cat on first call with read tool hint", async () => {
     const mock = setup();
+    mock.setEntries(FIXTURE_PHASE_EXPLORE);
     const result = await mock.hooks.emit("tool_call", {
       toolName: "bash",
       input: { command: "cat src/main.ts" },
@@ -458,88 +459,50 @@ describe("Layer 3: Bash blocking", () => {
     expect(result.block).toBe(true);
   });
 
-  // ── Rules WITH escalateAfter:1 → steer then block ──────────
+  // ── Rules with escalateAfter:0 → immediate block ────────────
 
-  it("steers mv in implement on first call (escalateAfter:1)", async () => {
+  it("blocks mv in implement immediately (escalateAfter:0)", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_IMPLEMENT);
-    await mock.hooks.emit("tool_call", {
+    const result = await mock.hooks.emit("tool_call", {
       toolName: "bash",
       input: { command: "mv src/a.ts src/b.ts" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-    const msg = mock.sendMessage.mock.calls[0][0];
-    expect(msg.content).toContain("agentbridge/move_file");
+    }) as any;
+    expect(result.block).toBe(true);
+    expect(result.reason).toContain("move_file");
   });
 
-  it("steers mv in non-implement on first call (escalateAfter:1)", async () => {
+  it("blocks mv in non-implement immediately (escalateAfter:0)", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_EXPLORE);
-    await mock.hooks.emit("tool_call", {
-      toolName: "bash",
-      input: { command: "mv src/a.ts src/b.ts" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-    const msg = mock.sendMessage.mock.calls[0][0];
-    expect(msg.content).toContain("read+edit");
-  });
-
-  it("blocks mv on second call (escalateAfter:1 reached)", async () => {
-    const mock = setup();
-    // 1st call — steer
-    await mock.hooks.emit("tool_call", {
-      toolName: "bash",
-      input: { command: "mv src/a.ts src/b.ts" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-    mock.sendMessage.mockClear();
-    // 2nd call — block
     const result = await mock.hooks.emit("tool_call", {
       toolName: "bash",
       input: { command: "mv src/a.ts src/b.ts" },
     }) as any;
     expect(result.block).toBe(true);
+    expect(result.reason).toContain("read+edit");
   });
 
-  it("steers sed -i in implement on first call (escalateAfter:1)", async () => {
+  it("blocks sed -i in implement immediately (escalateAfter:0)", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_IMPLEMENT);
-    await mock.hooks.emit("tool_call", {
-      toolName: "bash",
-      input: { command: "sed -i 's/foo/bar/g' src/main.ts" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-    const msg = mock.sendMessage.mock.calls[0][0];
-    expect(msg.content).toContain("agentbridge/refactor");
-  });
-
-  it("steers sed -i in non-implement on first call (escalateAfter:1)", async () => {
-    const mock = setup();
-    mock.setEntries(FIXTURE_PHASE_VALIDATE);
-    await mock.hooks.emit("tool_call", {
-      toolName: "bash",
-      input: { command: "sed -i 's/foo/bar/g' src/main.ts" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-    const msg = mock.sendMessage.mock.calls[0][0];
-    expect(msg.content).not.toContain("agentbridge/refactor");
-  });
-
-  it("blocks sed -i on second call (escalateAfter:1 reached)", async () => {
-    const mock = setup();
-    // 1st call — steer
-    await mock.hooks.emit("tool_call", {
-      toolName: "bash",
-      input: { command: "sed -i 's/foo/bar/g' file.ts" },
-    });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
-    mock.sendMessage.mockClear();
-    // 2nd call — block
     const result = await mock.hooks.emit("tool_call", {
       toolName: "bash",
-      input: { command: "sed -i 's/foo/bar/g' file.ts" },
+      input: { command: "sed -i 's/foo/bar/g' src/main.ts" },
     }) as any;
     expect(result.block).toBe(true);
+    expect(result.reason).toContain("refactor");
+  });
+
+  it("blocks sed -i in non-implement immediately (escalateAfter:0)", async () => {
+    const mock = setup();
+    mock.setEntries(FIXTURE_PHASE_VALIDATE);
+    const result = await mock.hooks.emit("tool_call", {
+      toolName: "bash",
+      input: { command: "sed -i 's/foo/bar/g' src/main.ts" },
+    }) as any;
+    expect(result.block).toBe(true);
+    expect(result.reason).toContain("read+edit");
   });
 
   // ── Non-matching cases ─────────────────────────────────────

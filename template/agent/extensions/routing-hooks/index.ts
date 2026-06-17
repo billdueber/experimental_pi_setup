@@ -116,11 +116,10 @@ function extractParams(cmd: string, ruleId: string): Record<string, string> {
   return params;
 }
 
-/** Build a params suffix like " (symbol='auth')" from extracted params. */
-function paramsSuffix(params: Record<string, string>): string {
-  const entries = Object.entries(params);
-  if (entries.length === 0) return "";
-  return " (" + entries.map(([k, v]) => `${k}='${v}'`).join(", ") + ")";
+/** Sanitize a param for safe interpolation into steer messages. Strips quotes and backticks. */
+function sanitizeParam(s: string | undefined): string | undefined {
+  if (!s) return undefined;
+  return s.replace(/[`'"\\]/g, "");
 }
 
 // ── Bash blocking rules ────────────────────────────────────────
@@ -131,80 +130,102 @@ interface BashRule {
   id: string;
   re: RegExp;
   steer: string | SteerFn;
-  escalateAfter?: number;
+  escalateAfter: number;
 }
 
 const BASH_BLOCK: BashRule[] = [
   {
     id: "grep",
     re: /^\s*grep\b|\|\s*grep\b/,
-    steer: (phase, params) =>
-      phase === "explore" || phase === "decide"
-        ? `grep -> agentbridge/find_references${paramsSuffix(params)} (semantic, finds through renames) or search_symbols${paramsSuffix(params)} (broad symbol lookup).`
-        : `grep -> rg inside ctx_execute${paramsSuffix(params)}. Sandboxed output.`,
+    steer: (phase, params) => {
+      const q = sanitizeParam(params.query);
+      if (q) {
+        return phase === "explore" || phase === "decide"
+          ? `BLOCKED. Use agentbridge({ tool: "search_symbols", args: '{"query":"${q}"}' }) for symbol definitions (semantic, finds through renames), or ctx_execute({ code: "rg '${q}'", language: "bash" }) for raw text search.`
+          : `BLOCKED. Use ctx_execute({ code: "rg '${q}'", language: "bash" }) for sandboxed text search.`;
+      }
+      return "BLOCKED. Use agentbridge search_symbols for symbol definitions, or ctx_execute with rg for text search.";
+    },
   },
   {
     id: "find",
     re: /^\s*find\b/,
-    steer: (phase, params) =>
-      `find -> agentbridge/find_file${paramsSuffix(params)} (IntelliJ filename index) or fd --exec-batch + jq inside ctx_execute.`,
+    steer: (phase, params) => {
+      const p = sanitizeParam(params.pattern);
+      if (p) {
+        return phase === "explore" || phase === "decide"
+          ? `BLOCKED. Use agentbridge({ tool: "search_symbols", args: '{"query":"${p}"}' }) for symbol search (semantic), or ctx_execute({ code: "fd '${p}'", language: "bash" }) for filename search.`
+          : `BLOCKED. Use ctx_execute({ code: "fd '${p}'", language: "bash" }) for file search.`;
+      }
+      return "BLOCKED. Use agentbridge search_symbols for symbols, or ctx_execute with fd for file search.";
+    },
   },
   {
     id: "cat",
     re: /^\s*cat\s+\S/,
-    steer: (_, params) =>
-      params.file
-        ? `cat -> agentbridge/get_file_outline path='${params.file}' (file structure), or read(path='${params.file}') (edit target).`
-        : "cat -> read tool (edit target) or ctx_execute_file (analysis).",
+    steer: (phase, params) => {
+      const f = sanitizeParam(params.file);
+      if (f) {
+        return phase === "explore" || phase === "decide"
+          ? `BLOCKED. Use agentbridge({ tool: "get_file_outline", args: '{"path":"${f}"}' }) for file structure, or read({ path: "${f}" }) for contents.`
+          : `BLOCKED. Use read({ path: "${f}" }) to read file contents, or ctx_execute_file({ path: "${f}" }) for analysis.`;
+      }
+      return "BLOCKED. Use read tool to read file contents, or agentbridge get_file_outline for structure.";
+    },
   },
   {
     id: "head",
     re: /^\s*head\b/,
-    steer: "head -> read with offset/limit, or ctx_execute_file.",
+    steer: "BLOCKED. Use read with offset/limit for file contents, or ctx_execute_file for analysis.",
   },
   {
     id: "tail",
     re: /^\s*tail\b/,
-    steer: "tail -> ctx_execute_file .split('\\n').slice(-N).join('\\n').",
+    steer: "BLOCKED. Use ctx_execute with .split('\\n').slice(-N).join('\\n') or read with offset.",
   },
   {
     id: "ls",
     re: /^\s*ls(\s*$|\s+[^-])/,
-    steer: (_, params) =>
-      `ls -> lsd --json inside ctx_execute${paramsSuffix(params)}, or agentbridge/get_open_editors (open IDE tabs).`,
+    steer: (_, params) => {
+      const p = sanitizeParam(params.path);
+      if (p) {
+        return `BLOCKED. Use ctx_execute({ code: "lsd --json '${p}'", language: "bash" }) for directory listing, or agentbridge({ tool: "get_open_editors" }) for open IDE tabs.`;
+      }
+      return "BLOCKED. Use ctx_execute with lsd --json for directory listing, or agentbridge get_open_editors for IDE tabs.";
+    },
   },
   {
     id: "curl",
     re: /^\s*curl\b/,
-    steer: "curl -> xh --json inside ctx_execute, or ctx_fetch_and_index for docs.",
+    steer: "BLOCKED. Use ctx_execute with xh --json for HTTP requests, or ctx_fetch_and_index for docs.",
   },
   {
     id: "ps",
     re: /^\s*ps\b/,
-    steer: "ps -> procs --json inside ctx_execute.",
+    steer: "BLOCKED. Use ctx_execute with procs --json for process listing.",
   },
   {
     id: "du",
     re: /^\s*du\b/,
-    steer: "du -> dust --json inside ctx_execute.",
+    steer: "BLOCKED. Use ctx_execute with dust --json for disk usage.",
   },
   {
     id: "mv-src",
     re: /^\s*mv\b/,
     steer: (phase) =>
       phase === "implement"
-        ? "mv -> agentbridge/move_file for ref-aware move, or agentbridge/refactor for class moves across packages."
-        : "mv -> use read+edit or agentbridge/move_file instead. bash mv only for non-source files.",
-    escalateAfter: 1,
+        ? `BLOCKED. Use agentbridge({ tool: "move_file", args: '{"sourcePath":"...","targetPath":"..."}' }) for ref-aware moves.`
+        : "BLOCKED. Use read+edit for local changes, or agentbridge move_file for ref-aware moves.",
+    escalateAfter: 0,
   },
   {
     id: "sed-src",
     re: /^\s*sed\b.*-i/,
     steer: (phase) =>
       phase === "implement"
-        ? "sed -i -> agentbridge/refactor for atomic rename across all references."
-        : "sed -i -> use read+edit for local changes. Never sed for source files.",
-    escalateAfter: 1,
+        ? `BLOCKED. Use agentbridge({ tool: "refactor", args: '{"action":"rename", "newName":"..."}' }) for atomic rename across all references.`
+        : "BLOCKED. Use read+edit for local changes. Never sed for source files.",
+    escalateAfter: 0,
   },
 ];
 

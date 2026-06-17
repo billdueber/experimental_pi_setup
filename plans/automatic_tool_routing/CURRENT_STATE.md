@@ -124,7 +124,7 @@ BM25S corrections pipeline in `bm25s_query.py`:
 | File | Key | Value |
 |------|-----|-------|
 | routing-hooks/index.ts | PHASE_TOOLS | 6-phase allowlist |
-| routing-hooks/index.ts | BASH_BLOCK | 11 rules (grep, find, cat, head, tail, ls, curl, ps, du, mv, sed) |
+| routing-hooks/index.ts | BASH_BLOCK | 11 rules (grep, find, cat, head, tail, ls, curl, ps, du, mv, sed) — all escalateAfter:0, immediate block with actionable steer (grep/find/cat/ls include exact `agentbridge()` or `ctx_execute()` call with sanitized params; others use `read`/`ctx_execute` alternatives) |
 | bm25s-router/index.ts | MIN_SCORE | 0.5 threshold (warn path) |
 | bm25s-router/index.ts | BLOCK_THRESHOLD | 0.85 (hard block when top-1 score exceeds this) |
 | bm25s-router/index.ts | ALWAYS_ON_TOOLS | agentbridge_scan only |
@@ -159,7 +159,7 @@ python3 scripts/tool_routing/chain-analyzer.py surface --period today
 
 ## Interpreting Tests
 
-- **Bash block**: first offense = hint (mv/sed: hint + escalateAfter:1); rest = block.
+- **Bash block**: first offense = immediate block with actionable steer (grep/find/cat/ls show exact `agentbridge()` call; others show `ctx_execute()` or `read()` alternative). No hint phase — all rules are escalateAfter:0.
 - **BM25S correction**: min 3/tool before synthetic doc. Accuracy guard blocks regressions.
 
 ## Maintenance Protocol

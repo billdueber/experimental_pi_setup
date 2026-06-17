@@ -300,6 +300,21 @@ Test architecture, fixtures, and scenario specification: [test-follow-the-cursor
 | 10.5 | Lazy auto-scan on first `agentbridge` use | **[DONE]** | `_scannedThisSession` flag. Calls `findMatchingServer` + `writeConfig` on first `agentbridge` tool call. | 016 |
 | 10.6 | Optional `project` arg on `agentbridge_scan` tool | **[DONE]** | `project` param for cross-project scan. Basename matching. Writes `<project>_ab` to current cwd's `.pi/mcp.json`. | 016 |
 | 10.7 | `/agentbridge-scan` command accepts project arg | **[DONE]** | Optional positional arg. Handles cross-project scan with UI notifications. | 016 |
+| 10.8 | Fix `isStaleAgentBridgeKey` to preserve other `<project>_ab` entries | **[DONE]** | Only legacy `agentbridge`/`agentbridge_*` and same-project keys removed. Multi-project entries preserved. | 016 |
+| 10.9 | `agentbridge-scan` auto-registers ALL found servers | **[DONE]** | `findAllServers()` + `writeAllConfigs()`. No-arg scan writes all responding servers. | 016 |
+
+### 12. Multi-Project AgentBridge Routing (Future)
+
+Cross-project tool routing: "Update X in project A by looking up Z in project B via agentbridge." The `agentbridge` tool already supports a `project` param, but the routing layers (routing-hooks, bm25s-router, classifier-router) are project-agnostic — they only see the AB tool name, not which project it targets.
+
+| # | Task | Status | Verification | Notes |
+|---|---|---|---|---|
+| 12.1 | BM25S per-project indices | **[TODO]** | `bm25s_query.py --project dromedary` uses project-specific index | Each project may have different tool vocabularies. Index tools.yaml per project. |
+| 12.2 | Phase allowlists per project | **[TODO]** | PHASE_TOOLS includes project tag | Some projects may have tools others lack (e.g., `get_coverage`). |
+| 12.3 | Classifier-router project awareness | **[TODO]** | `before_agent_start` considers `project` param in tool pruning | When agent says "check Z in project B", classifier should expose B's tools. |
+| 12.4 | Cross-project task decomposition | **[TODO]** | Agent can say "look up X in project A, then apply to project B" | Requires multi-step routing: first AB call to project A, then action on current project. |
+| 12.5 | `agentbridge_scan` stores project metadata | **[TODO]** | `.pi/mcp.json` entries include project path, language, framework | Enables smarter cross-project routing decisions. |
+| 12.6 | Multi-project ADR | **[TODO]** | ADR documents design decisions | Scope: when to route across projects, how to handle tool name collisions. |
 
 ### 11. Steer Visibility + AGENTS.md Mapping (spoke-closing-the-loop.md)
 

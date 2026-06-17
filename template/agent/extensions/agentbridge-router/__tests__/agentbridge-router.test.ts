@@ -68,7 +68,7 @@ describe("Tool registration", () => {
       (c: any) => c.name === "agentbridge-scan"
     );
     expect(cmd).toBeDefined();
-    expect(cmd.description).toContain("Scan for AgentBridge MCP server");
+    expect(cmd.description).toContain("Scan for all AgentBridge MCP servers");
   });
 
   it("agentbridge tool has required parameters", () => {

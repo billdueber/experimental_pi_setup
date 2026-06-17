@@ -1,3 +1,7 @@
+## Questions
+- Always use question tool
+- Always offer and justify recommendation
+
 ## Output
 - Docs: GFM + mermaid. Data: YAML.
 - ASCII only. No glyphs/emoticons.
@@ -114,7 +118,7 @@ Default `async: true`. Writes single-threaded.
 - Config: valid JSON/YAML, no secrets, backward compatible.
 
 ## Configuration
-- MCP servers: `~/.pi/agent/mcp.json`
+- MCP servers: `~/.pi/agent/mcp.json` and `.pi/mcp.json`
 - Global settings: `~/.pi/agent/settings.json`
 - Project settings: `.pi/settings.json`
 - Verify install: `ctx_doctor`, `mem_doctor`, `bin/verify-pi`.

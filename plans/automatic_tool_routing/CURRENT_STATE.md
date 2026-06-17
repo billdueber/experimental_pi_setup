@@ -13,11 +13,16 @@ User request
     │       Blocks: mutating tool + vague referent
     ├── L2 Phase Controller    (routing-hooks/index.ts)
     │       Allows only PHASE_TOOLS[phase] for agentbridge calls
-    └── L3 Tool Routing        (bm25s-router/index.ts + BASH_BLOCK rules)
-            BM25S pre-filter → bash block → fallback chain
+    ├── L3 Classifier Router   (classifier-router/index.ts)
+    │       BM25S pre-filter -> setActiveTools() pruning
+    │       High confidence (>0.85): prune to top-1 tool
+    │       Medium confidence (0.5-0.85): prune to top-3 tools
+    │       Low confidence (<0.5): phase allowlist only
+    └── L4 BM25S Validation    (bm25s-router/index.ts + BASH_BLOCK rules)
+            Post-hoc: block (score>=0.85) or steer (score<0.85)
 ```
 
-Priority: Safety > Phase > Task classification > Tool routing.
+Priority: Safety > Phase > Classifier > BM25S validation.
 Always-on tools bypass all layers (see below).
 
 ## Task Types → Default Phase Chains
@@ -64,6 +69,9 @@ Transition rules: spoke-phase-model.md §Transition rules.
 | ADR-014 | IntelliJ Detection | Proposed | `agentbridgeMCPAvailable` session flag. |
 | ADR-015 | BM25S Deploy + Steers | Accepted | install-pi copies scripts/, params in steers, cursor enrichment connected. |
 | ADR-016 | Per-Project AB Naming | Accepted | MCP keys use `<project>_ab` format. backward compat. |
+| ADR-017 | BM25S High-Confidence Block | Accepted | Block at score>=0.85, warn below. Progressive enforcement. |
+| ADR-018 | Classifier Router (setActiveTools) | Accepted | BM25S tool pruning via pi.setActiveTools(). Strongest forcing mechanism. |
+| ADR-019 | Multi-Project AB Scan | Accepted | Auto-registers ALL found servers. Preserves other _ab entries. |
 
 Full list: `adrs/ADR-*.md`. All Accepted ADRs are implemented.
 
@@ -85,8 +93,9 @@ Full list: `adrs/ADR-*.md`. All Accepted ADRs are implemented.
 | AGENTS.md governance | `template/agent/AGENTS.md` | Task types, phases, transitions, authority |
 | Phase definitions | `spoke-phase-model.md` §Phase definitions | PHASE_TOOLS allowlists |
 | routing-hooks extension | `template/agent/extensions/routing-hooks/` | L1 safety, L2 phase check, L3 bash block |
-| bm25s-router extension | `template/agent/extensions/bm25s-router/` | BM25S pre-filter, corrections, steers |
-| agentbridge-router extension | `template/agent/extensions/agentbridge-router/` | Unified AB tool, scan, per-project naming |
+| bm25s-router extension | `template/agent/extensions/bm25s-router/` | BM25S pre-filter, corrections, steers, BLOCK |
+| classifier-router extension | `template/agent/extensions/classifier-router/` | BM25S tool pruning via setActiveTools |
+| agentbridge-router extension | `template/agent/extensions/agentbridge-router/` | Unified AB tool, scan (registers ALL servers), per-project naming |
 | routing-trace module | `template/agent/extensions/logging/routing-trace.ts` | Chain capture (13 step types) |
 | Tool registry | `scripts/tool_routing/tools.yaml` | AB tool names, descriptions, purposes |
 | BM25S query script | `scripts/tool_routing/bm25s_query.py` | Python BM25S, corrections, accuracy guard |
@@ -116,9 +125,13 @@ BM25S corrections pipeline in `bm25s_query.py`:
 |------|-----|-------|
 | routing-hooks/index.ts | PHASE_TOOLS | 6-phase allowlist |
 | routing-hooks/index.ts | BASH_BLOCK | 11 rules (grep, find, cat, head, tail, ls, curl, ps, du, mv, sed) |
-| bm25s-router/index.ts | MIN_SCORE | 0.5 threshold |
+| bm25s-router/index.ts | MIN_SCORE | 0.5 threshold (warn path) |
+| bm25s-router/index.ts | BLOCK_THRESHOLD | 0.85 (hard block when top-1 score exceeds this) |
 | bm25s-router/index.ts | ALWAYS_ON_TOOLS | agentbridge_scan only |
-| bm25s_query.py | TEST_SET | 20 labeled (query → expected_tool) pairs |
+| classifier-router/index.ts | HIGH_CONFIDENCE | 0.85 (prune to top-1) |
+| classifier-router/index.ts | MEDIUM_CONFIDENCE | 0.5 (prune to top-3) |
+| classifier-router/index.ts | ALWAYS_ON_TOOLS | 28 tools (read, edit, write, mem_*, ctx_*, etc.) |
+| bm25s_query.py | TEST_SET | 20 labeled (query -> expected_tool) pairs |
 
 ## Verification Status (condensed)
 
@@ -127,8 +140,9 @@ BM25S corrections pipeline in `bm25s_query.py`:
 | AGENTS.md governance (1.x) | DONE | — | All 11 tasks verified |
 | routing-hooks (2.x) | DONE | 152 | L1-L3 + cursor resolution |
 | agentbridge-router (3.x) | DONE | 20 | Unified tool, scan, naming |
-| bm25s-router (4.x) | DONE | 22 | Pre-filter, corrections, steers |
+| bm25s-router (4.x) | DONE | 26 | Pre-filter, corrections, steers, BLOCK |
 | bm25s_query.py Python (4.x) | DONE | 47 | Index, query, corrections |
+| classifier-router (5.x) | DONE | 16 | setActiveTools pruning, confidence levels |
 | E2E routing (6.4) | IN PROGRESS | 4 | More scenarios needed |
 | Steer visibility (11.x) | IN PROGRESS | — | P1 items 1-11: 3 DONE, 8 TODO |
 

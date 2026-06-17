@@ -14,7 +14,8 @@
  * Task intent extracted from last assistant message (user message fallback).
  * Results cached per task — no re-query for same task across multiple tools.
  *
- * WARN only — never blocks tool calls.
+ * Warn + block — blocks when BM25S top-1 confidence exceeds BLOCK_THRESHOLD
+ * and agent picks a different tool. Warns (steer) otherwise.
  *
  * See ADR-006 for design rationale, ADR-005 for phase vocabulary.
  */
@@ -118,6 +119,11 @@ interface Bm25sEntry {
 /** Default minimum softmax score threshold. Tools below this are excluded. */
 const MIN_SCORE = 0.5;
 
+/** High-confidence block threshold. When BM25S top-1 score exceeds this
+ *  and the agent's chosen tool is NOT the top-1, block the call.
+ *  Progressive enforcement: start at 0.85, lower to 0.7, then 0.5. */
+const BLOCK_THRESHOLD = 0.85;
+
 /** Path to bm25s_query.py in the installed pi agent directory. */
 function scriptPath(): string {
   return path.join(os.homedir(), ".pi", "agent", "scripts", "tool_routing", "bm25s_query.py");
@@ -158,11 +164,10 @@ function writeCorrection(task: string, phase: Phase | null, recommended: string[
   }
 }
 
-/** Spawn bm25s_query.py and return top-k tool names with score threshold. */
-function queryBM25S(task: string, phase: Phase | null, k: number = 5): string[] {
+/** Spawn bm25s_query.py and return top-k entries with scores. */
+function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntry[] {
   const script = scriptPath();
   if (!fs.existsSync(script)) {
-    // Script not installed — skip silently
     dbg("queryBM25S: script not found at", script);
     return [];
   }
@@ -176,9 +181,8 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): string[] 
     const output = execSync(cmd, { encoding: "utf-8", timeout: 10_000, maxBuffer: 16 * 1024 });
     dbg("queryBM25S: raw output:", output.slice(0, 300));
     const data: Bm25sEntry[] = JSON.parse(output.trim());
-    const tools = data.map((d) => d.tool);
-    dbg("queryBM25S: parsed tools:", tools);
-    return tools;
+    dbg("queryBM25S: parsed tools:", data.map(d => d.tool));
+    return data;
   } catch (err: any) {
     dbg("queryBM25S: error:", err?.message?.slice(0, 200));
     return [];
@@ -210,9 +214,10 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     dbg("Extension loaded, pi.on available:", typeof pi.on);
 
   let lastQueryTask: string | null = null;
-  let lastCandidates: string[] = [];
+  let lastCandidates: Bm25sEntry[] = [];
   let totalQueriesSkipped = 0;
   let totalHintsInjected = 0;
+  let totalBlocks = 0;
   let totalCorrectionsWritten = 0;
 
   // ── Slash command: /bm25s-stats ──
@@ -225,7 +230,9 @@ export default function bm25sRouter(pi: ExtensionAPI) {
       const lines: string[] = [
         `Queries skipped: ${totalQueriesSkipped}`,
         `Hints injected: ${totalHintsInjected}`,
+        `Blocks (high-confidence): ${totalBlocks}`,
         `Corrections written: ${totalCorrectionsWritten}`,
+        `Block threshold: ${BLOCK_THRESHOLD}`,
       ];
       if (stats && stats.total_corrections > 0) {
         lines.push(`Total corrections in journal: ${stats.total_corrections}`);
@@ -258,8 +265,7 @@ export default function bm25sRouter(pi: ExtensionAPI) {
   // ── Tool_call handler ──
   dbg("Registering tool_call handler");
   pi.on("tool_call", async (event, ctx) => {
-      dbg("tool_call event received, toolName:", event.toolName);
-    // Only intercept agentbridge tool calls
+    // Intercept agentbridge tool calls
     if (event.toolName !== "agentbridge") return;
 
     const tool = (event.input as any).tool as string;
@@ -295,17 +301,18 @@ export default function bm25sRouter(pi: ExtensionAPI) {
           k: 5,
         });
       lastCandidates = queryBM25S(task, phase);
+      const candidateNames = lastCandidates.map(c => c.tool);
       log("bm25s", "query", tool, phase,
-        `BM25S returned ${lastCandidates.length} candidates: ${lastCandidates.join(", ")}`,
-        { candidates: lastCandidates });
+        `BM25S returned ${lastCandidates.length} candidates: ${candidateNames.join(", ")}`,
+        { candidates: candidateNames });
 
       // ── P3: Emit BM25S_SUGGEST step ────────────────────────────
       emitStep({
         type: "BM25S_SUGGEST",
         task_query: task.slice(0, 200),
-        candidates: lastCandidates.map((t) => ({ tool: t })),
+        candidates: lastCandidates.map((t) => ({ tool: t.tool })),
         selected_tool: tool,
-        selected_in_top_k: lastCandidates.includes(tool),
+        selected_in_top_k: candidateNames.includes(tool),
         phase: phase ?? undefined,
       });
 
@@ -319,26 +326,65 @@ export default function bm25sRouter(pi: ExtensionAPI) {
       return;
     }
 
+    const candidateNames = lastCandidates.map(c => c.tool);
+
     // If the chosen tool is in the top-k, no steer needed
-    if (lastCandidates.includes(tool)) {
+    if (candidateNames.includes(tool)) {
       log("bm25s", "match", tool, null,
         `tool in BM25S candidates: ${tool}`);
       dbg("Tool in candidates, no steer");
       return;
     }
 
-    // Warn only — never block. Agent picked a tool outside the recommended set.
+    // ── High-confidence BLOCK ──────────────────────────────────
+    // Top-1 score exceeds BLOCK_THRESHOLD and agent didn't pick top-1.
+    const top1 = lastCandidates[0];
+    const top1Score = top1.score ?? 0;
+
+    if (top1Score >= BLOCK_THRESHOLD) {
+      totalBlocks++;
+      const phase = detectPhase(entries);
+      log("bm25s", "block", tool, phase,
+        `BLOCKED: top-1=${top1.tool} (${top1Score.toFixed(3)}) exceeds threshold ${BLOCK_THRESHOLD}, agent chose ${tool}`,
+        { recommended: top1.tool, chosen: tool, score: top1Score });
+
+      emitStep({
+        type: "BM25S_LEARN",
+        task: task.slice(0, 200),
+        used_tool: tool,
+        suggested_tools: candidateNames,
+        user_corrected: top1.tool,
+        phase: phase ?? undefined,
+        blocked: true,
+      });
+
+      // Record correction
+      writeCorrection(task, phase, candidateNames, tool);
+      totalCorrectionsWritten++;
+
+      const snippet = task.length > 80 ? task.slice(0, 80) + "..." : task;
+      return {
+        block: true,
+        reason:
+          `[bm25s-router] Tool "${tool}" blocked. ` +
+          `Use "${top1.tool}" instead (confidence: ${top1Score.toFixed(2)}). ` +
+          `Task: "${snippet}"` +
+          `\nAlternatives: ${candidateNames.slice(1, 4).join(", ")}`,
+      };
+    }
+
+    // ── Low-confidence: warn (existing behavior) ──────────────
     totalHintsInjected++;
     log("bm25s", "miss", tool, null,
-      `agent chose ${tool} outside BM25S recommendations: ${lastCandidates.join(", ")}`,
-      { recommended: lastCandidates, chosen: tool });
-    dbg("Injecting hint, candidates:", lastCandidates);
+      `agent chose ${tool} outside BM25S recommendations: ${candidateNames.join(", ")}`,
+      { recommended: candidateNames, chosen: tool });
+    dbg("Injecting hint, candidates:", candidateNames);
     const snippet = task.length > 80 ? task.slice(0, 80) + "..." : task;
     pi.sendMessage(
       {
         customType: "bm25s-hint",
         content:
-          `[bm25s-router] For "${snippet}" consider: ${lastCandidates.join(", ")}.` +
+          `[bm25s-router] For "${snippet}" consider: ${candidateNames.join(", ")}.` +
           ` (chose: ${tool})`,
         display: "hidden",
       },
@@ -348,7 +394,7 @@ export default function bm25sRouter(pi: ExtensionAPI) {
 
     // Record correction — this (task, chosen_tool) pair will boost future indices
     const phase = detectPhase(entries);
-    writeCorrection(task, phase, lastCandidates, tool);
+    writeCorrection(task, phase, candidateNames, tool);
     totalCorrectionsWritten++;
     log("bm25s", "steer", tool, phase,
       `correction recorded for ${tool} (chose outside BM25S recommendations)`);
@@ -358,7 +404,7 @@ export default function bm25sRouter(pi: ExtensionAPI) {
       type: "BM25S_LEARN",
       task: task.slice(0, 200),
       used_tool: tool,
-      suggested_tools: lastCandidates,
+      suggested_tools: candidateNames,
       user_corrected: tool,
       phase: phase ?? undefined,
     });

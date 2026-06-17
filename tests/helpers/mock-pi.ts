@@ -67,6 +67,9 @@ export function createMockPi(): MockPiInstance {
       const cmd = maybeDef ? { ...maybeDef, name: nameOrDef } : nameOrDef;
       registeredCommands.push(cmd);
     }),
+    setActiveTools: vi.fn(),
+    getActiveTools: vi.fn().mockReturnValue([]),
+    getAllTools: vi.fn().mockReturnValue([]),
   };
 
   const ctx: any = {

@@ -134,7 +134,6 @@ describe("Tool call interception", () => {
 
   it("caches query result for same task", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
     execSync.mockReturnValue(
@@ -160,26 +159,27 @@ describe("Tool call interception", () => {
     expect(execSync).toHaveBeenCalledTimes(1);
   });
 
-  it("sends steer when tool outside recommended set", () => {
+  it("sends steer when tool outside recommended set (low-confidence)", async () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
+    // Scores below BLOCK_THRESHOLD (0.85) — warn only
     execSync.mockReturnValue(
       JSON.stringify([
-        { tool: "find_references", score: 0.9 },
-        { tool: "search_symbols", score: 0.8 },
+        { tool: "find_references", score: 0.7 },
+        { tool: "search_symbols", score: 0.6 },
       ])
     );
     mock.setEntries(FIXTURE_PHASE_EXPLORE);
 
     // chosen tool is NOT in the recommended set
-    mock.hooks.emit("tool_call", {
+    const result = await mock.hooks.emit("tool_call", {
       toolName: "agentbridge",
       input: { tool: "git_diff" },
     });
 
-    // Should have sent a steer
+    // Should have sent a steer (warn), not blocked
+    expect(result).toBeUndefined();
     expect(mock.sendMessage).toHaveBeenCalledTimes(1);
     const msg = mock.sendMessage.mock.calls[0][0];
     expect(msg.customType).toBe("bm25s-hint");
@@ -187,9 +187,84 @@ describe("Tool call interception", () => {
     expect(msg.content).toContain("git_diff");
   });
 
+  it("blocks when top-1 score >= BLOCK_THRESHOLD and tool differs", async () => {
+    const mock = setup();
+    mockFs.existsSync.mockReturnValue(true);
+    mockFs.statSync.mockImplementation(() => ({ size: 100 }));
+    // Top-1 score 0.92 >= BLOCK_THRESHOLD (0.85)
+    execSync.mockReturnValue(
+      JSON.stringify([
+        { tool: "find_references", score: 0.92 },
+        { tool: "search_symbols", score: 0.6 },
+      ])
+    );
+    mock.setEntries(FIXTURE_PHASE_EXPLORE);
+
+    // Agent chose a different tool
+    const result = await mock.hooks.emit("tool_call", {
+      toolName: "agentbridge",
+      input: { tool: "git_diff" },
+    });
+
+    // Should block, not warn
+    expect(result).toEqual({
+      block: true,
+      reason: expect.stringContaining("git_diff"),
+    });
+    expect(result.reason).toContain("find_references");
+    expect(result.reason).toContain("0.92");
+    // No steer message — blocked instead
+    expect(mock.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("does not block when top-1 score < BLOCK_THRESHOLD", async () => {
+    const mock = setup();
+    mockFs.existsSync.mockReturnValue(true);
+    mockFs.statSync.mockImplementation(() => ({ size: 100 }));
+    // Top-1 score 0.80 < BLOCK_THRESHOLD (0.85)
+    execSync.mockReturnValue(
+      JSON.stringify([
+        { tool: "find_references", score: 0.8 },
+        { tool: "search_symbols", score: 0.7 },
+      ])
+    );
+    mock.setEntries(FIXTURE_PHASE_EXPLORE);
+
+    const result = await mock.hooks.emit("tool_call", {
+      toolName: "agentbridge",
+      input: { tool: "git_diff" },
+    });
+
+    // Should warn (steer), not block
+    expect(result).toBeUndefined();
+    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not block when agent picks top-1 tool", async () => {
+    const mock = setup();
+    mockFs.existsSync.mockReturnValue(true);
+    mockFs.statSync.mockImplementation(() => ({ size: 100 }));
+    // High score but agent picked the top-1
+    execSync.mockReturnValue(
+      JSON.stringify([
+        { tool: "find_references", score: 0.95 },
+        { tool: "search_symbols", score: 0.6 },
+      ])
+    );
+    mock.setEntries(FIXTURE_PHASE_EXPLORE);
+
+    const result = await mock.hooks.emit("tool_call", {
+      toolName: "agentbridge",
+      input: { tool: "find_references" },
+    });
+
+    // Agent picked the recommended tool — no block, no steer
+    expect(result).toBeUndefined();
+    expect(mock.sendMessage).not.toHaveBeenCalled();
+  });
+
   it("does not send steer when tool is in recommended set", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
     execSync.mockReturnValue(
@@ -209,15 +284,39 @@ describe("Tool call interception", () => {
     expect(mock.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("writes correction when tool outside recommended set", () => {
+  it("writes correction when tool blocked by high confidence", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
     execSync.mockReturnValue(
       JSON.stringify([
-        { tool: "find_references", score: 0.9 },
-        { tool: "search_symbols", score: 0.8 },
+        { tool: "find_references", score: 0.95 },
+        { tool: "search_symbols", score: 0.6 },
+      ])
+    );
+    mock.setEntries(FIXTURE_PHASE_EXPLORE);
+
+    mock.hooks.emit("tool_call", {
+      toolName: "agentbridge",
+      input: { tool: "git_diff" },
+    });
+
+    // Should have written a correction on block
+    expect(mockFs.appendFileSync).toHaveBeenCalledTimes(1);
+    const appended = mockFs.appendFileSync.mock.calls[0][1];
+    const entry = JSON.parse(appended);
+    expect(entry.chosen).toBe("git_diff");
+  });
+
+  it("writes correction when tool outside recommended set (warn path)", () => {
+    const mock = setup();
+    mockFs.existsSync.mockReturnValue(true);
+    mockFs.statSync.mockImplementation(() => ({ size: 100 }));
+    // Score below BLOCK_THRESHOLD — warn path still writes corrections
+    execSync.mockReturnValue(
+      JSON.stringify([
+        { tool: "find_references", score: 0.7 },
+        { tool: "search_symbols", score: 0.6 },
       ])
     );
     mock.setEntries(FIXTURE_PHASE_EXPLORE);
@@ -277,7 +376,6 @@ describe("Tool call interception", () => {
 describe("Task extraction", () => {
   it("uses assistant message when available", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
     execSync.mockReturnValue(JSON.stringify([]));
@@ -308,7 +406,6 @@ describe("Task extraction", () => {
 
   it("falls back to user message when assistant message is short", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
     execSync.mockReturnValue(JSON.stringify([]));
@@ -337,7 +434,6 @@ describe("Task extraction", () => {
 
   it("skips query when both assistant and user messages are null", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
 
     mock.setEntries([
@@ -354,7 +450,6 @@ describe("Task extraction", () => {
 
   it("skips query for acknowledgment messages (isValidTask)", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
 
     mock.setEntries([
@@ -377,11 +472,11 @@ describe("Task extraction", () => {
 describe("Correction writing", () => {
   it("writes JSONL entry with all fields", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
+    // Score below BLOCK_THRESHOLD — warn path
     execSync.mockReturnValue(
-      JSON.stringify([{ tool: "find_references", score: 0.9 }])
+      JSON.stringify([{ tool: "find_references", score: 0.7 }])
     );
     mock.setEntries(FIXTURE_PHASE_EXPLORE);
 
@@ -403,14 +498,14 @@ describe("Correction writing", () => {
 
   it("handles write errors gracefully (no throw)", () => {
     const mock = setup();
-    execSync
     mockFs.existsSync.mockReturnValue(true);
     mockFs.statSync.mockImplementation(() => ({ size: 100 }));
     mockFs.appendFileSync.mockImplementation(() => {
       throw new Error("Disk full");
     });
+    // Score below BLOCK_THRESHOLD — warn path
     execSync.mockReturnValue(
-      JSON.stringify([{ tool: "find_references", score: 0.9 }])
+      JSON.stringify([{ tool: "find_references", score: 0.7 }])
     );
     mock.setEntries(FIXTURE_PHASE_EXPLORE);
 
@@ -447,7 +542,6 @@ describe("/bm25s-stats command", () => {
 
   it("shows correction count when corrections exist", () => {
     const mock = setup();
-    execSync
     execSync.mockReturnValue(
       JSON.stringify({
         total_corrections: 5,

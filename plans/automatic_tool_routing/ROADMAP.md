@@ -409,3 +409,16 @@ Implementation of spoke-tool-choice-trace.md. Status: **[IN PROGRESS]** — P1 d
 | 8.9 | Rotation boundary test | **P3** | Skipped (needs 10MB+ synthetic data). |
 | 8.10 | Watch command | **P2** | `watch --tail` live tails latest JSONL. |
 ```
+
+## Bugs
+
+Bug tracking lives in `bugs/` directory.
+
+| Bug | File | Severity | Status |
+|-----|------|----------|--------|
+| BUG-001 | `bugs/BUG-001-trace-closeChain-gap.md` | HIGH | Fixed. closeChain() added for agentbridge, mcp, read, edit, write, mem_*, agentbridge_scan. Needs /reload. |
+| BUG-002 | `bugs/BUG-002-bm25s-steps-dropped.md` | MEDIUM | Partially fixed. emitStep() lazy init added. Full fix needs startChain() moved to tool_execution_start. |
+
+**Acknowledged and deferred (architecture constraint):**
+- Phase detection: 65.8% of chains have no phase declared. This is a model behavior issue (not reliably emitting `phase is <name>`) rather than a bug. Mitigation: fallback phase detection from user_intent.
+- Task type classification: 0% of chains have task_type set. No extension currently sets it. Needs a dedicated task classification layer.

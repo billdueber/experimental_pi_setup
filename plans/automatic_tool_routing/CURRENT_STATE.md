@@ -75,6 +75,13 @@ Transition rules: spoke-phase-model.md §Transition rules.
 
 Full list: `adrs/ADR-*.md`. All Accepted ADRs are implemented.
 
+## Bugs Index
+
+| Bug | File | Severity | Status |
+|-----|------|----------|--------|
+| BUG-001 | `bugs/BUG-001-trace-closeChain-gap.md` | HIGH | Fixed — closeChain() added for agentbridge, mcp, read, edit, write, mem_*, agentbridge_scan. Needs /reload. |
+| BUG-002 | `bugs/BUG-002-bm25s-steps-dropped.md` | MEDIUM | Partially fixed — emitStep() lazy init added. Full fix needs startChain() moved to tool_execution_start. |
+
 ## Spoke Index
 
 | Spoke | Covers |
@@ -145,6 +152,7 @@ BM25S corrections pipeline in `bm25s_query.py`:
 | classifier-router (5.x) | DONE | 16 | setActiveTools pruning, confidence levels |
 | E2E routing (6.4) | IN PROGRESS | 4 | More scenarios needed |
 | Steer visibility (11.x) | IN PROGRESS | — | P1 items 1-11: 3 DONE, 8 TODO |
+| Trace surface metrics | FIXED | — | BUG-001 resolved: closeChain added for all tool types. Run /reload. BUG-002 partial: lazy init done, startChain ordering still pending. |
 
 Full register: ROADMAP.md §Master Action Register.
 
@@ -175,8 +183,33 @@ Keep this doc correct. Update after any of these events:
 
 **Stale detection**: If any §Key Constants value differs from the code file it references, this doc is stale — refresh it.
 
+## Pi Extension Auto-Discovery
+
+From [`docs/extensions.md`](https://github.com/earendil-works/pi-coding-agent/blob/main/docs/extensions.md):
+
+Extensions in `~/.pi/agent/extensions/` (global) and `.pi/extensions/` (project-local)
+are **auto-discovered**. No explicit registration in `settings.json` is needed.
+
+| Location | Scope |
+|----------|-------|
+| `~/.pi/agent/extensions/*.ts` | Global (all projects) |
+| `~/.pi/agent/extensions/*/index.ts` | Global (subdirectory) |
+| `.pi/extensions/*.ts` | Project-local |
+| `.pi/extensions/*/index.ts` | Project-local (subdirectory) |
+
+Discovery walks one level deep. Subdirectories are checked for:
+1. `package.json` with `pi.extensions` field → loads declared entry points
+2. `index.ts` or `index.js` → loads that file
+
+Additional paths via `settings.json` `extensions` array are additive — they do NOT
+replace auto-discovery. The `extensions: []` in `settings.json` means "no extra paths."
+
+Source: `dist/core/extensions/loader.js` `discoverAndLoadExtensions()` and
+`discoverExtensionsInDir()`.
+
 ## Archive References
 
 - `plans/archived/tool_routing.md` — Old plan before ADR-001
 - `plans/archived/tool_routing/findings.md` — External research analysis
 - `adrs/ADR-000-template.md` — ADR template
+- `bugs/` — Bug tracking (BUG-001, BUG-002)

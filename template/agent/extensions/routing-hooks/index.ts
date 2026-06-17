@@ -300,6 +300,45 @@ export default function routingHooks(pi: ExtensionAPI) {
       });
       closeChain(event.toolName, !event.error);
     }
+    // ── BUG-001: Close chain for all other successful tools ──────
+    else if (event.toolName === "agentbridge") {
+      const abTool = (event.input as any).tool as string;
+      emitStep({
+        type: "AGENTBRIDGE_EXEC",
+        ab_tool: abTool,
+        success: !event.error,
+      });
+      closeChain("agentbridge/" + abTool, !event.error);
+    } else if (event.toolName === "mcp") {
+      const mcpTool = (event.input as any).tool as string;
+      emitStep({
+        type: "MCP_EXEC",
+        mcp_tool: mcpTool,
+        success: !event.error,
+      });
+      closeChain("mcp/" + (mcpTool || "none"), !event.error);
+    } else if (["read", "edit", "write"].includes(event.toolName)) {
+      emitStep({
+        type: "FILE_EXEC",
+        tool: event.toolName,
+        file: ((event.input as any).path as string) ?? null,
+        success: !event.error,
+      });
+      closeChain(event.toolName, !event.error);
+    } else if ((event.toolName as string).startsWith("mem_")) {
+      emitStep({
+        type: "MEM_EXEC",
+        tool: event.toolName,
+        success: !event.error,
+      });
+      closeChain(event.toolName, !event.error);
+    } else if (event.toolName === "agentbridge_scan") {
+      emitStep({
+        type: "AB_SCAN_EXEC",
+        success: !event.error,
+      });
+      closeChain("agentbridge_scan", !event.error);
+    }
   });
 
   pi.on("tool_call", async (event, ctx) => {

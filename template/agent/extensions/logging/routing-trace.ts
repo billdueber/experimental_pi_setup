@@ -162,7 +162,11 @@ export function startChain(opts: ChainStartOpts = {}): string {
  * `ts` is auto-set to now if not provided.
  */
 export function emitStep(step: Step): void {
-  if (!activeChain) return;
+  if (!activeChain) {
+    // Lazy start: ensure chain exists so BM25S/classifier steps aren't
+    // silently dropped when their handlers run before routing-hooks' startChain().
+    startChain({});
+  }
   activeChain.steps.push({ ...step, ts: step.ts || utcNow() });
 }
 

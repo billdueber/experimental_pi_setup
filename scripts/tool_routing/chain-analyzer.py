@@ -257,7 +257,7 @@ def cmd_surface(args: argparse.Namespace) -> None:
         top may indicate routing hints are being ignored.
     """
     chains = load_chains(args.glob)
-    now = datetime.now(timezone.utc)
+    now = datetime.now()
     if args.period == "today":
         day_str = now.strftime("%Y-%m-%d")
         chains = [c for c in chains if c.get("timestamp", "").startswith(day_str)]

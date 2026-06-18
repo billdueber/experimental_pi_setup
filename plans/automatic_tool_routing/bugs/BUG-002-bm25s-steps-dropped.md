@@ -138,3 +138,28 @@ in routing-hooks so the chain exists before any `tool_call` handler runs.
 
 **Partial benefit**: Lazy init helps when `emitStep()` is called with NO subsequent
 `startChain()` call — e.g., inline logging, non-AB-tool contexts.
+
+## Fix Applied (2026-06-18)
+
+**Full fix applied via `tool_execution_start` handler in routing-hooks/index.ts**:
+
+`pi.on("tool_execution_start")` now starts the chain before any `tool_call` handlers run:
+
+```typescript
+pi.on("tool_execution_start", (event) => {
+  const entries = pi.sessionManager.getEntries();
+  const phase = detectPhase(entries);
+  startChain({
+    phase: phase ?? undefined,
+    user_intent: entries.length > 0
+      ? String(entries[entries.length - 1]?.content ?? "").slice(0, 200)
+      : undefined,
+  });
+});
+```
+
+The `startChain()` call was removed from `pi.on("tool_call")` handler. REQUESTED_TOOL
+is still emitted in `tool_call` to record the requested tool after safety checks.
+
+This guarantees the chain exists before bm25s-router/classifier-router handlers run,
+ensuring BM25S_SUGGEST and other steps are captured.

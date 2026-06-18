@@ -80,7 +80,7 @@ Full list: `adrs/ADR-*.md`. All Accepted ADRs are implemented.
 | Bug | File | Severity | Status |
 |-----|------|----------|--------|
 | BUG-001 | `bugs/BUG-001-trace-closeChain-gap.md` | HIGH | Fixed — closeChain() added for agentbridge, mcp, read, edit, write, mem_*, agentbridge_scan. Needs /reload. |
-| BUG-002 | `bugs/BUG-002-bm25s-steps-dropped.md` | MEDIUM | Partially fixed — emitStep() lazy init added. Full fix needs startChain() moved to tool_execution_start. |
+| BUG-002 | `bugs/BUG-002-bm25s-steps-dropped.md` | MEDIUM | Fixed — startChain moved to tool_execution_start. Reload pi to apply. |
 
 ## Spoke Index
 
@@ -152,7 +152,7 @@ BM25S corrections pipeline in `bm25s_query.py`:
 | classifier-router (5.x) | DONE | 16 | setActiveTools pruning, confidence levels |
 | E2E routing (6.4) | IN PROGRESS | 4 | More scenarios needed |
 | Steer visibility (11.x) | IN PROGRESS | — | P1 items 1-11: 3 DONE, 8 TODO |
-| Trace surface metrics | FIXED | — | BUG-001 resolved: closeChain added for all tool types. Run /reload. BUG-002 partial: lazy init done, startChain ordering still pending. |
+| Trace surface metrics | FIXED | — | BUG-001 resolved: closeChain added for all tool types. Run /reload. BUG-002 fixed: startChain moved to tool_execution_start. |
 
 Full register: ROADMAP.md §Master Action Register.
 

@@ -71,12 +71,19 @@ let writeQueue = Promise.resolve();
 
 // ── Helpers ───────────────────────────────────────────────────────
 
-function utcNow(): string {
+/** Helper: local now as ISO string. */
+function nowISO(): string {
   return new Date().toISOString();
 }
 
+/** Helper: local date prefix YYYYMMDD. */
 function datePrefix(): string {
-  return new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  // Local date for log file naming (matches user's computer time)
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}${month}${day}`;
 }
 
 function ensureLogDir(): void {
@@ -150,7 +157,7 @@ export function startChain(opts: ChainStartOpts = {}): string {
     redirect_count: 0,
     loop_detected: false,
     duration_ms: 0,
-    timestamp: utcNow(),
+    timestamp: nowISO(),
     start_time: now,
   };
 
@@ -162,12 +169,8 @@ export function startChain(opts: ChainStartOpts = {}): string {
  * `ts` is auto-set to now if not provided.
  */
 export function emitStep(step: Step): void {
-  if (!activeChain) {
-    // Lazy start: ensure chain exists so BM25S/classifier steps aren't
-    // silently dropped when their handlers run before routing-hooks' startChain().
-    startChain({});
-  }
-  activeChain.steps.push({ ...step, ts: step.ts || utcNow() });
+  if (!activeChain) return;
+  activeChain.steps.push({ ...step, ts: step.ts || nowISO() });
 }
 
 /**
@@ -184,7 +187,7 @@ export function closeChain(
   chain.eventual_success = success;
   chain.duration_ms = Date.now() - chain.start_time;
   chain.total_steps = chain.steps.length;
-  chain.timestamp = utcNow();
+  chain.timestamp = nowISO();
   chain.redirect_count = chain.steps.filter((s) => s.type === "REDIRECT").length;
   // Loop detection: deferred to analyzer (needs parent lineage)
   chain.loop_detected = false;

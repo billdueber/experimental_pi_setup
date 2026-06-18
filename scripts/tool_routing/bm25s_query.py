@@ -97,10 +97,26 @@ def build_retriever(tools: list[dict], phase: str | None = None):
     retriever = BM25SRetriever()
     docs = []
     for t in filtered:
+        params = t.get("parameters", [])
+        param_parts: list[str] = []
+        for p in params:
+            name = str(p.get("name", "")).strip()
+            if not name:
+                continue
+            ptype = str(p.get("type", "")).strip()
+            required = "required" if p.get("required") else "optional"
+            values = p.get("values", [])
+            values_txt = f" values {' '.join(str(v) for v in values)}" if values else ""
+            param_parts.append(f"{name} {ptype} {required}{values_txt}".strip())
+        param_text = "; ".join(param_parts)
+        content = f"{t['name']} — {t['description']}"
+        if param_text:
+            content += f" Parameters: {param_text}"
+
         doc = Document(
             id=t["name"],
             title=t["name"],
-            content=f"{t['name']} — {t['description']}",
+            content=content,
             keywords=t.get("purposes", []),
             metadata={"name": t["name"], "purposes": t.get("purposes", [])},
         )

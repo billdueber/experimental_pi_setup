@@ -230,14 +230,14 @@ describe("Layer 1: Safety gate", () => {
     expect(result.block).toBe(true);
   });
 
-  it("does NOT block long messages containing 'this'", async () => {
+  it("blocks long user messages containing 'this'", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_LONG_WITH_THIS);
     const result = await mock.hooks.emit("tool_call", {
       toolName: "agentbridge",
       input: { tool: "refactor", args: "{}" },
     }) as any;
-    expect(result).toBeUndefined();
+    expect(result.block).toBe(true);
   });
 
   it("does NOT block non-mutating tools with 'this'", async () => {
@@ -308,6 +308,16 @@ describe("Layer 2: Phase boundaries", () => {
     expect(mock.sendMessage).not.toHaveBeenCalled();
   });
 
+  it("allows edit_text in implement phase", async () => {
+    const mock = setup();
+    mock.setEntries(FIXTURE_PHASE_IMPLEMENT);
+    await mock.hooks.emit("tool_call", {
+      toolName: "agentbridge",
+      input: { tool: "edit_text" },
+    });
+    expect(mock.sendMessage).not.toHaveBeenCalled();
+  });
+
   it("allows validate tool in validate phase", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_VALIDATE);
@@ -318,24 +328,24 @@ describe("Layer 2: Phase boundaries", () => {
     expect(mock.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("steers any AB tool in handoff (empty allowlist)", async () => {
+  it("allows handoff read-only AB tools", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_HANDOFF);
     await mock.hooks.emit("tool_call", {
       toolName: "agentbridge",
       input: { tool: "get_project_info" },
     });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
+    expect(mock.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("steers any AB tool in archive (empty allowlist)", async () => {
+  it("allows archive read-only AB tools", async () => {
     const mock = setup();
     mock.setEntries(FIXTURE_PHASE_ARCHIVE);
     await mock.hooks.emit("tool_call", {
       toolName: "agentbridge",
       input: { tool: "get_project_info" },
     });
-    expect(mock.sendMessage).toHaveBeenCalledTimes(1);
+    expect(mock.sendMessage).not.toHaveBeenCalled();
   });
 
   it("bash blocking catches ls even with explore phase (bash layer independent)", async () => {

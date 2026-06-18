@@ -67,7 +67,7 @@ const PHASE_TOOLS: Record<Phase, Set<string>> = {
     "get_project_info", "get_project_dependencies",
   ]),
   implement: new Set([
-    "refactor", "replace_symbol_body", "insert_before_symbol",
+    "refactor", "edit_text", "replace_symbol_body", "insert_before_symbol",
     "insert_after_symbol", "optimize_imports", "format_code",
     "rename_file", "move_file", "apply_action", "apply_quickfix",
     "get_action_options", "get_available_actions",
@@ -78,8 +78,14 @@ const PHASE_TOOLS: Record<Phase, Set<string>> = {
     "get_coverage", "build_project", "read_build_output",
     "git_diff", "git_status",
   ]),
-  handoff: new Set([]),
-  archive: new Set([]),
+  handoff: new Set([
+    "get_open_editors", "get_active_file", "get_project_info",
+    "get_project_modules", "get_project_dependencies",
+    "git_status", "git_diff", "read_build_output",
+  ]),
+  archive: new Set([
+    "get_project_info", "git_status", "git_diff",
+  ]),
 };
 
 // ── Param extraction for bash commands ────────────────────────
@@ -255,9 +261,9 @@ function detectPhase(entries: any[]): Phase | null {
 function hasMissingReferent(entries: any[]): boolean {
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
-    if (e.type === "message" && e.role === "assistant") {
+    if (e.type === "message" && e.role === "user") {
       const text: string = e.content ?? "";
-      if (text.length < 200 && MISSING_REFERENT.test(text)) return true;
+      if (MISSING_REFERENT.test(text)) return true;
       return false;
     }
   }
@@ -269,11 +275,26 @@ function resolveSteer(steer: string | SteerFn, phase: Phase | null, params: Reco
   return steer;
 }
 
-// ── Extension ──────────────────────────────────────────────────
+// ── Extension ───────────────────────────────────────────────────
 
 export default function routingHooks(pi: ExtensionAPI) {
   const readPaths = new Set<string>();
   const hintCounts = new Map<string, number>();
+
+  // ── P-1: Start chain BEFORE any tool_call handlers ────────────
+  // This ensures bm25s-router and classifier-router can emit steps
+  // before routing-hooks' own tool_call handler runs.
+  // See BUG-002: handler ordering caused BM25S steps to be dropped.
+  pi.on("tool_execution_start", (event) => {
+    const entries = pi.sessionManager.getEntries();
+    const phase = detectPhase(entries);
+    startChain({
+      phase: phase ?? undefined,
+      user_intent: entries.length > 0
+        ? String(entries[entries.length - 1]?.content ?? "").slice(0, 200)
+        : undefined,
+    });
+  });
 
   pi.on("tool_result", (event) => {
     if (event.toolName === "read") {
@@ -362,18 +383,14 @@ export default function routingHooks(pi: ExtensionAPI) {
       }
     }
 
-    // ── P0: Start chain trace ────────────────────────────────────
+    // ── P0: Emit REQUESTED_TOOL step (chain already started by tool_execution_start) ──
 
     const toolName = event.toolName === "agentbridge"
       ? (event.input as any).tool as string
       : event.toolName;
-    startChain({
-      phase: phase ?? undefined,
-      user_intent:
-        entries.length > 0
-          ? String(entries[entries.length - 1]?.content ?? "").slice(0, 200)
-          : undefined,
-    });
+    // Chain was started in tool_execution_start handler; emit the step now.
+    // Safety gate and phase check can still block after this, and will emit
+    // SAFETY_GATE or PHASE_CHECK steps as appropriate.
     emitStep({
       type: "REQUESTED_TOOL",
       tool_name: toolName,

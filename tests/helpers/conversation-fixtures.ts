@@ -121,34 +121,44 @@ export const FIXTURE_DEEP_CONVERSATION = (() => {
   return entries;
 })();
 
-/** Missing referent: short message with "this" (mutating tool scenario). */
+/** Missing referent: user asks mutating action with vague target. */
 export const FIXTURE_MISSING_REFERENT = [
   { type: "message", role: "user", content: "Fix the login button" },
   {
     type: "message",
     role: "assistant",
+    content: "I can do that.",
+  },
+  {
+    type: "message",
+    role: "user",
     content: "handle this",
   },
 ];
 
-/** Missing referent with "just continue". */
+/** Missing referent with "just continue" from user. */
 export const FIXTURE_JUST_CONTINUE = [
   { type: "message", role: "user", content: "Fix the login button" },
   {
     type: "message",
     role: "assistant",
+    content: "I need concrete target.",
+  },
+  {
+    type: "message",
+    role: "user",
     content: "just continue",
   },
 ];
 
-/** Long message with "this" — should NOT be flagged. */
+/** Long user message with "this" — now should be flagged. */
 export const FIXTURE_LONG_WITH_THIS = [
-  { type: "message", role: "user", content: "Fix the login button" },
+  { type: "message", role: "assistant", content: "Phase: implement" },
   {
     type: "message",
-    role: "assistant",
+    role: "user",
     content:
-      "Let me explain this approach. The onClick handler is missing a null check for the auth user object. I'll add an early return and then call the existing handler. This should be a one-line fix in the LoginButton component. Phase: implement",
+      "Please refactor this part we discussed earlier and also clean up imports, check style, and do any related updates in same flow so whole thing stays consistent across files and folders before validating results.",
   },
 ];
 

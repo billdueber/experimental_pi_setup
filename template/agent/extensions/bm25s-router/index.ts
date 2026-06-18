@@ -279,6 +279,7 @@ export default function bm25sRouter(pi: ExtensionAPI) {
   // ── Tool_call handler ──
   dbg("Registering tool_call handler");
   pi.on("tool_call", async (event, ctx) => {
+    if (!ctx?.sessionManager) return;
     // Intercept agentbridge tool calls
     if (event.toolName !== "agentbridge") return;
 

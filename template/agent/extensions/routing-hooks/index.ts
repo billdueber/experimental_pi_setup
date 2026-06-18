@@ -286,6 +286,7 @@ export default function routingHooks(pi: ExtensionAPI) {
   // before routing-hooks' own tool_call handler runs.
   // See BUG-002: handler ordering caused BM25S steps to be dropped.
   pi.on("tool_execution_start", (event) => {
+    if (!pi.sessionManager) return;
     const entries = pi.sessionManager.getEntries();
     const phase = detectPhase(entries);
     startChain({
@@ -363,6 +364,7 @@ export default function routingHooks(pi: ExtensionAPI) {
   });
 
   pi.on("tool_call", async (event, ctx) => {
+    if (!ctx?.sessionManager) return;
     const entries = ctx.sessionManager.getEntries();
     const phase = detectPhase(entries);
 

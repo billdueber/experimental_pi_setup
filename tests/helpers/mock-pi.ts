@@ -70,6 +70,8 @@ export function createMockPi(): MockPiInstance {
     setActiveTools: vi.fn(),
     getActiveTools: vi.fn().mockReturnValue([]),
     getAllTools: vi.fn().mockReturnValue([]),
+    // Some extensions access sessionManager via pi (e.g., tool_execution_start)
+    sessionManager,
   };
 
   const ctx: any = {

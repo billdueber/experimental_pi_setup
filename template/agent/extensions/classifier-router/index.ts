@@ -233,6 +233,7 @@ export default function classifierRouter(pi: ExtensionAPI) {
 
     // ── before_agent_start: classify + prune ──
     pi.on("before_agent_start", async (event, ctx) => {
+      if (!ctx?.sessionManager) return;
       const entries = ctx.sessionManager.getEntries();
       const phase = detectPhase(entries);
       const userPrompt = event.prompt ?? extractUserPrompt(entries);

@@ -25,21 +25,9 @@ import * as os from "node:os";
 import * as fs from "node:fs";
 import { log } from "../../utils/routing-logger";
 import { emitStep, closeChain } from "../../logging/routing-trace";
+import { detectPhase, getSessionPhase, type Phase } from "../utils/phase-detection";
 
-// ── Phase vocabulary ────────────────────────────────────────────
-
-type Phase = "explore" | "decide" | "implement" | "validate" | "handoff" | "archive";
-
-const PHASE_PATTERNS: Array<{ phase: Phase; re: RegExp }> = [
-  { phase: "explore",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*explore\b/i },
-  { phase: "decide",    re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*decide\b/i },
-  { phase: "implement", re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*implement\b/i },
-  { phase: "validate",  re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*validate\b/i },
-  { phase: "handoff",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*handoff\b/i },
-  { phase: "archive",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*archive\b/i },
-];
-
-// ── Phase → tool allowlists (mirrors routing-hooks PHASE_TOOLS) ─
+// ── Phase → tool allowlists (mirrors PHASE_TOOLS from routing-hooks) ─
 
 const PHASE_TOOLS: Record<Phase, string[]> = {
   explore: [
@@ -161,23 +149,6 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntr
   }
 }
 
-// ── Phase detection ─────────────────────────────────────────────
-
-function detectPhase(entries: any[]): Phase | null {
-  let scanned = 0;
-  for (let i = entries.length - 1; i >= 0 && scanned < 10; i--) {
-    const e = entries[i];
-    if (e.type === "message" && e.role === "assistant") {
-      scanned++;
-      const text: string = e.content ?? "";
-      for (const { phase, re } of PHASE_PATTERNS) {
-        if (re.test(text)) return phase;
-      }
-    }
-  }
-  return null;
-}
-
 // ── Task extraction ─────────────────────────────────────────────
 
 function extractUserPrompt(entries: any[]): string | null {
@@ -235,7 +206,7 @@ export default function classifierRouter(pi: ExtensionAPI) {
     pi.on("before_agent_start", async (event, ctx) => {
       if (!ctx?.sessionManager) return;
       const entries = ctx.sessionManager.getEntries();
-      const phase = detectPhase(entries);
+      const phase = detectPhase(entries) ?? getSessionPhase();
       const userPrompt = event.prompt ?? extractUserPrompt(entries);
 
       if (!userPrompt || userPrompt.length < 5) {

@@ -17,30 +17,28 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import { log, logToolCall, logBashCommand } from "../../utils/routing-logger";
 import { startChain, emitStep, closeChain, getActiveChainId } from "../../logging/routing-trace";
-import {
-  detectTriggerPattern,
+import { detectTriggerPattern,
   resolveHistory,
   type CursorResolution,
   enrichQuery,
   setCursorResolution,
 } from "../routing-hooks/resolution";
-
-// ── Phase vocabulary ───────────────────────────────────────────
-
-type Phase = "explore" | "decide" | "implement" | "validate" | "handoff" | "archive";
-
-const PHASE_PATTERNS: Array<{ phase: Phase; re: RegExp }> = [
-  { phase: "explore",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*explore\b/i },
-  { phase: "decide",    re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*decide\b/i },
-  { phase: "implement", re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*implement\b/i },
-  { phase: "validate",  re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*validate\b/i },
-  { phase: "handoff",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*handoff\b/i },
-  { phase: "archive",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*archive\b/i },
-];
+import { detectPhase, inferPhaseFromTaskType, getSessionPhase, setSessionPhase, type Phase } from "../utils/phase-detection";
+import { classifyTaskType, extractUserPrompt } from "../utils/task-classifier";
 
 // ── Safety gate: vague referents + mutating tools ──────────────
 
-const MISSING_REFERENT = /\b(this|that|previous\s+conclusion|just\s+continue|proceed\s+directly)\b/i;
+// SE types that make "this/that <type>" fully-specified (not missing referent)
+const SE_TYPES = ["file", "class", "method", "function", "variable", "field", "interface", "enum"];
+
+// Missing referent when:
+// - "this/that" at end or followed by non-SE word (not "this file", "that method", etc.)
+// - Also catches: "previous conclusion", "just continue", "proceed directly"
+const MISSING_REFERENT = new RegExp(
+  `\\b(this|that)(?:\\s*$|[.,!?;:]|(\\s+(?!${SE_TYPES.join("|")})[a-zA-Z]))|` +
+  `\\b(previous\\s+conclusion|just\\s+continue|proceed\\s+directly)\\b`,
+  "i"
+);
 
 const MUTATING_AGENTBRIDGE_TOOLS = new Set([
   "refactor", "edit_text", "replace_symbol_body", "move_file",
@@ -243,21 +241,6 @@ function stripQuoted(cmd: string): string {
     .replace(/'[^'\\]*(?:\\.[^'\\]*)*'/g, "''");
 }
 
-function detectPhase(entries: any[]): Phase | null {
-  let scanned = 0;
-  for (let i = entries.length - 1; i >= 0 && scanned < 10; i--) {
-    const e = entries[i];
-    if (e.type === "message" && e.role === "assistant") {
-      scanned++;
-      const text: string = e.content ?? "";
-      for (const { phase, re } of PHASE_PATTERNS) {
-        if (re.test(text)) return phase;
-      }
-    }
-  }
-  return null;
-}
-
 function hasMissingReferent(entries: any[]): boolean {
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
@@ -288,9 +271,23 @@ export default function routingHooks(pi: ExtensionAPI) {
   pi.on("tool_execution_start", (event) => {
     if (!pi.sessionManager) return;
     const entries = pi.sessionManager.getEntries();
-    const phase = detectPhase(entries);
+    // H-3 fallback chain: explicit → session-persisted → task-type inferred
+    let phase = detectPhase(entries);
+    if (phase) {
+      setSessionPhase(phase); // persist on explicit declaration
+    } else {
+      phase = getSessionPhase(); // fallback to last declared phase
+    }
+    // Extract user prompt for task classification
+    const userPrompt = extractUserPrompt(entries);
+    const taskType = classifyTaskType(userPrompt ?? "");
+    // H-3 final fallback: infer phase from task type
+    if (!phase && taskType) {
+      phase = inferPhaseFromTaskType(taskType);
+    }
     startChain({
       phase: phase ?? undefined,
+      task_type: taskType ?? undefined,
       user_intent: entries.length > 0
         ? String(entries[entries.length - 1]?.content ?? "").slice(0, 200)
         : undefined,

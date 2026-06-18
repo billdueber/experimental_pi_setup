@@ -21,42 +21,14 @@
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { execSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import * as os from "node:os";
 import * as fs from "node:fs";
 import { log } from "../../utils/routing-logger";
 import { emitStep, getActiveChainId } from "../../logging/routing-trace";
 import { enrichQuery, getCursorResolution, type CursorResolution } from "../routing-hooks/resolution";
-
-// ── Phase vocabulary (duplicated from routing-hooks per ADR-005) ──
-
-type Phase = "explore" | "decide" | "implement" | "validate" | "handoff" | "archive";
-
-const PHASE_PATTERNS: Array<{ phase: Phase; re: RegExp }> = [
-  { phase: "explore",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*explore\b/i },
-  { phase: "decide",    re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*decide\b/i },
-  { phase: "implement", re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*implement\b/i },
-  { phase: "validate",  re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*validate\b/i },
-  { phase: "handoff",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*handoff\b/i },
-  { phase: "archive",   re: /\b(?:current\s+)?phase\s*(?:is\s*|:)?\s*archive\b/i },
-];
-
-/** Scan recent conversation for the agent's declared phase. */
-function detectPhase(entries: any[]): Phase | null {
-  let scanned = 0;
-  for (let i = entries.length - 1; i >= 0 && scanned < 10; i--) {
-    const e = entries[i];
-    if (e.type === "message" && e.role === "assistant") {
-      scanned++;
-      const text: string = e.content ?? "";
-      for (const { phase, re } of PHASE_PATTERNS) {
-        if (re.test(text)) return phase;
-      }
-    }
-  }
-  return null;
-}
+import { detectPhase, getSessionPhase, type Phase } from "../utils/phase-detection";
 
 // ── Task extraction ─────────────────────────────────────────────
 
@@ -107,12 +79,6 @@ function isValidTask(task: string): boolean {
 const ALWAYS_ON_TOOLS: Set<string> = new Set([
   "agentbridge_scan",
 ]);
-
-// ── Shell arg escaping (prevent backtick/`$` injection in execSync) ──
-
-function escapeShellArg(s: string): string {
-  return s.replace(/["`$\\]/g, '\\$&');
-}
 
 /** Max task length for BM25S query. Tasks longer than this are likely
  *  expanded skill/template content (e.g. SKILL.md replaces /understand).
@@ -175,7 +141,8 @@ function writeCorrection(task: string, phase: Phase | null, recommended: string[
   }
 }
 
-/** Spawn bm25s_query.py and return top-k entries with scores. */
+/** Spawn bm25s_query.py and return top-k entries with scores.
+ *  Uses spawnSync with arg array — no shell, no injection risk. */
 function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntry[] {
   const script = scriptPath();
   if (!fs.existsSync(script)) {
@@ -183,18 +150,28 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntr
     return [];
   }
 
-  const phaseArg = phase ? `--phase ${phase}` : "";
-  const correctionsArg = hasCorrections() ? "--apply-corrections" : "";
-  // Escape all shell-significant characters — backticks, `$`, `\`, and `"`
-  // are all interpreted by the shell in execSync even when double-quoted.
-  const escapedTask = escapeShellArg(task);
-  const cmd = `python3 "${script}" "${escapedTask}" ${phaseArg} --k ${k} --scores --min-score ${MIN_SCORE} ${correctionsArg} 2>/dev/null`;
-  dbg("queryBM25S: running cmd:", cmd.slice(0, 200));
+  const args = [script, task, "--k", String(k), "--scores", "--min-score", String(MIN_SCORE)];
+  if (phase) args.push("--phase", phase);
+  if (hasCorrections()) args.push("--apply-corrections");
+  dbg("queryBM25S: args:", args.slice(0, 6).join(" "));
 
   try {
-    const output = execSync(cmd, { encoding: "utf-8", timeout: 10_000, maxBuffer: 16 * 1024 });
+    const result = spawnSync("python3", args, {
+      encoding: "utf-8",
+      timeout: 10_000,
+      maxBuffer: 16 * 1024,
+    });
+    if (result.error) {
+      dbg("queryBM25S: spawn error:", result.error.message.slice(0, 200));
+      return [];
+    }
+    if (result.status !== 0) {
+      dbg("queryBM25S: exit", result.status, String(result.stderr ?? "").slice(0, 120));
+      return [];
+    }
+    const output = String(result.stdout ?? "").trim();
     dbg("queryBM25S: raw output:", output.slice(0, 300));
-    const data: Bm25sEntry[] = JSON.parse(output.trim());
+    const data: Bm25sEntry[] = JSON.parse(output);
     dbg("queryBM25S: parsed tools:", data.map(d => d.tool));
     return data;
   } catch (err: any) {
@@ -203,15 +180,20 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntr
   }
 }
 
-/** Spawn bm25s_query.py in corrections-stats mode and return parsed JSON. */
+/** Spawn bm25s_query.py in corrections-stats mode.
+ *  Uses spawnSync with arg array — no shell. */
 function queryCorrectionsStats(): any {
   const script = scriptPath();
   if (!fs.existsSync(script)) return null;
 
   try {
-    const cmd = `python3 "${script}" "" --corrections-stats 2>/dev/null`;
-    const output = execSync(cmd, { encoding: "utf-8", timeout: 10_000, maxBuffer: 16 * 1024 });
-    return JSON.parse(output.trim());
+    const result = spawnSync("python3", [script, "", "--corrections-stats"], {
+      encoding: "utf-8",
+      timeout: 10_000,
+      maxBuffer: 16 * 1024,
+    });
+    if (result.error || result.status !== 0) return null;
+    return JSON.parse(String(result.stdout ?? "").trim());
   } catch {
     return null;
   }
@@ -227,7 +209,7 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     dbg("Extension loaded, pi.registerCommand available:", typeof pi.registerCommand);
     dbg("Extension loaded, pi.on available:", typeof pi.on);
 
-  let lastQueryTask: string | null = null;
+  let lastQueryKey: string | null = null;
   let lastCandidates: Bm25sEntry[] = [];
   let totalQueriesSkipped = 0;
   let totalHintsInjected = 0;
@@ -317,9 +299,11 @@ export default function bm25sRouter(pi: ExtensionAPI) {
       return;
     }
 
-    // Cache: only re-query when the agent says something new
-    if (task !== lastQueryTask) {
-      const phase = detectPhase(entries);
+    const phase = detectPhase(entries) ?? getSessionPhase();
+    const queryKey = `${phase ?? "none"}::${task}`;
+
+    // Cache: re-query only when task OR phase changes
+    if (queryKey !== lastQueryKey) {
       log("bm25s", "query", tool, phase,
         `querying BM25S for task (${task.length} chars)`, {
           task: task.slice(0, 120),
@@ -341,7 +325,7 @@ export default function bm25sRouter(pi: ExtensionAPI) {
         phase: phase ?? undefined,
       });
 
-      lastQueryTask = task;
+      lastQueryKey = queryKey;
     }
 
     // If no candidates returned (script missing, error, etc.), skip
@@ -368,7 +352,6 @@ export default function bm25sRouter(pi: ExtensionAPI) {
 
     if (top1Score >= BLOCK_THRESHOLD) {
       totalBlocks++;
-      const phase = detectPhase(entries);
       log("bm25s", "block", tool, phase,
         `BLOCKED: top-1=${top1.tool} (${top1Score.toFixed(3)}) exceeds threshold ${BLOCK_THRESHOLD}, agent chose ${tool}`,
         { recommended: top1.tool, chosen: tool, score: top1Score });
@@ -418,7 +401,6 @@ export default function bm25sRouter(pi: ExtensionAPI) {
     dbg("Steer message sent");
 
     // Record correction — this (task, chosen_tool) pair will boost future indices
-    const phase = detectPhase(entries);
     writeCorrection(task, phase, candidateNames, tool);
     totalCorrectionsWritten++;
     log("bm25s", "steer", tool, phase,

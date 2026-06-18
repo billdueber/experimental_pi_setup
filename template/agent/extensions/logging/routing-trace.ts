@@ -165,8 +165,9 @@ export function startChain(opts: ChainStartOpts = {}): string {
 }
 
 /**
- * Emit a step to the active chain. No-op if no active chain.
- * `ts` is auto-set to now if not provided.
+ * Emit a step to the active chain.
+ * Guaranteed to have activeChain set (startChain called in tool_execution_start).
+ * Silent no-op if activeChain is null (defensive; should not happen in correct lifecycle).
  */
 export function emitStep(step: Step): void {
   if (!activeChain) return;

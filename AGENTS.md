@@ -13,5 +13,17 @@ Always only edit files in this repo unless told otherwise. Never sync files
 between this repo and ~/.pi without getting
 explicit permission.
 
+## Plans consistency
+
+When you add, modify, or archive any file under `plans/automatic_tool_routing/`
+(including ADRs and spokes), verify that `ROADMAP.md` reflects the current state
+before ending the session. Specifically:
+- ADR index in ROADMAP.md lists the new or changed ADR
+- Master action register statuses match any tasks you modified
+- Spoke links in ROADMAP.md match the actual set of spoke files
+- Any archived file is noted in the archive index section
+
+This applies regardless of whether the change was requested or self-initiated.
+
 
 

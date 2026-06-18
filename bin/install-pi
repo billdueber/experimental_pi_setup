@@ -28,6 +28,7 @@ fi
 FORCE=false
 SKIP_SECRETS=false
 SKIP_ENGRAM=false
+NO_PACKAGES=false
 DRY_RUN=false
 UNINSTALL=false
 MISSING_BREW=()
@@ -46,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     --skip-secrets) SKIP_SECRETS=true; shift ;;
     --skip-engram) SKIP_ENGRAM=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
+    --no-packages) NO_PACKAGES=true; shift ;;
     --uninstall) UNINSTALL=true; shift ;;
     -h|--help)
       echo "Usage: bin/install-pi [OPTIONS]"
@@ -55,6 +57,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --skip-secrets  Skip secret management setup"
       echo "  --skip-engram   Skip engram binary installation"
       echo "  --dry-run       Show what would be done without doing it"
+      echo "  --no-packages   Skip pi package installation (extensions/skills/docs still installed)"
       echo "  --uninstall     Uninstall all PACKAGES and exit"
       echo "  -h, --help      Show this help"
       exit 0
@@ -332,54 +335,89 @@ if [[ "${UNINSTALL}" == "true" ]]; then
   exit 0
 fi
 
-TOTAL=${#PACKAGES[@]}
-IDX=0
+# Install pi packages
+# If --no-packages, skip pi package installation entirely
+if [[ "$NO_PACKAGES" == "false" ]]; then
+  IDX=0
+  TOTAL=${#PACKAGES[@]}
+  echo "Packages to install: ${PACKAGES[*]}"
 
-echo "Packages to install: ${PACKAGES[*]}"
+  # Cache pi list output once (avoids ~2s per-package overhead)
+  INSTALLED_PKGS=$(pi list 2>/dev/null || true)
 
-# Cache pi list output once (avoids ~2s per-package overhead)
-INSTALLED_PKGS=$(pi list 2>/dev/null || true)
-
-for pkg in "${PACKAGES[@]}"; do
-  ((IDX++)) || true
-  if [[ "${DRY_RUN}" == "true" ]]; then
-    log "[dry-run] Would install $pkg"
-    continue
-  fi
-
-  # Check if already installed (against cached list)
-  if echo "$INSTALLED_PKGS" | grep -q "$pkg"; then
-    ok "$pkg (already installed) [$IDX/$TOTAL]"
-  else
-    log "Installing $pkg... [$IDX/$TOTAL]"
-    if pi install "npm:$pkg"; then
-      ok "$pkg [$IDX/$TOTAL]"
-    else
-      warn "Failed to install $pkg - you may need to install manually"
+  for pkg in "${PACKAGES[@]}"; do
+    ((IDX++)) || true
+    if [[ "${DRY_RUN}" == "true" ]]; then
+      log "[dry-run] Would install $pkg"
+      continue
     fi
-  fi
-done
 
-# ===========================================================================
-# Support tools for pi-agent-browser-native
-# Needs agent-browser and ffmpeg
-# ==========================================================================
-if ! command -v agent-browser &>/dev/null; then
-  warn "agent-browser not found. Installing."
-  npm install -g agent-browser
-  ok "Installed agent-browser $(agent-browser --version 2>&1)"
-  log "Downloading browser binary (this may take a few minutes)..."
-  agent-browser install
-  ok "Installed agent-browser native dependencies"
+    # Check if already installed (against cached list)
+    if echo "$INSTALLED_PKGS" | grep -q "$pkg"; then
+      ok "$pkg (already installed) [$IDX/$TOTAL]"
+    else
+      log "Installing $pkg... [$IDX/$TOTAL]"
+      if pi install "npm:$pkg"; then
+        ok "$pkg [$IDX/$TOTAL]"
+      else
+        warn "Failed to install $pkg - you may need to install manually"
+      fi
+    fi
+  done
 else
-  ok "agent-browser $(agent-browser --version 2>&1)"
+  log "--no-packages set, skipping pi package installation (${#PACKAGES[@]} packages skipped)"
 fi
-if ! command -v ffmpeg &>/dev/null; then
-  warn "ffmpeg not found. pi-agent-browser-native may not work properly."
-  MISSING_BREW+=(ffmpeg)
+
+# ============================================================================
+# Copy utils direcotry contents
+#===========================================================================
+log "Copying utils directory contents..."
+UTILS_SRC="$TEMPLATE_DIR/utils"
+UTILS_DEST="$PI_AGENT_DIR/utils"
+if [[ -d "$UTILS_SRC" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would copy utils from $UTILS_SRC to $UTILS_DEST"
+  else
+    mkdir -p "$UTILS_DEST"
+    cp -r "$UTILS_SRC/"* "$UTILS_DEST/"
+    ok "Utils copied to $UTILS_DEST/"
+  fi
 else
-  ok "ffmpeg $(ffmpeg -version | head -n 1)"
+  warn "No utils directory found at $UTILS_SRC"
 fi
+
+
+# ============================================================================
+# Copy tool routing scripts
+#===========================================================================
+log "Copying tool routing scripts..."
+SCRIPTS_SRC="$SETUP_DIR/scripts/tool_routing"
+SCRIPTS_DEST="$PI_AGENT_DIR/scripts/tool_routing"
+if [[ -d "$SCRIPTS_SRC" ]]; then
+  if [[ "$DRY_RUN" == "true" ]]; then
+    log "[dry-run] Would copy scripts from $SCRIPTS_SRC to $SCRIPTS_DEST"
+  else
+    mkdir -p "$SCRIPTS_DEST"
+    cp "$SCRIPTS_SRC/bm25s_query.py" "$SCRIPTS_DEST/" 2>/dev/null || warn "bm25s_query.py not found"
+    cp "$SCRIPTS_SRC/tools.yaml" "$SCRIPTS_DEST/" 2>/dev/null || warn "tools.yaml not found"
+    cp "$SCRIPTS_SRC/chain-analyzer.py" "$SCRIPTS_DEST/" 2>/dev/null || warn "chain-analyzer.py not found"
+    cp "$SCRIPTS_SRC/requirements.txt" "$SCRIPTS_DEST/" 2>/dev/null || warn "requirements.txt not found"
+    # Pre-build BM25S index so first query is fast
+    if command -v python3 &>/dev/null; then
+      log "Pre-building BM25S index..."
+      cd "$SCRIPTS_DEST" && python3 -c "
+import sys, yaml
+sys.path.insert(0, '.')
+from bm25s_query import build_index
+build_index('tools.yaml')
+" 2>/dev/null && ok "BM25S index built" || warn "BM25S index build skipped (deps may be missing)"
+    fi
+    ok "Tool routing scripts copied to $SCRIPTS_DEST/"
+  fi
+else
+  warn "No tool routing scripts found at $SCRIPTS_SRC"
+fi
+
 
 # ============================================================================
 # Provider Configuration
@@ -541,24 +579,6 @@ else
   ok "Agent directories: $PI_AGENT_DIR/{skills,extensions}"
 fi
 
-# =============================================================================
-# Other random configuration files (e.g. for extensions)
-# =============================================================================
-#
-#log "Installing whatever .json config files are in the template..."
-#cp $TEMPLATE_DIR/*.json "$PI_AGENT_DIR/" 2>/dev/null || true
-#ok "Copied additional config files from template to $PI_AGENT_DIR/"
-#
-#log "Adding pre-configurted AgentBridge tools list to $PI_AGENT_DIR/agentbridge_tools.yaml..."
-#if [[ -f "$PI_AGENT_DIR/agentbridge_tools.yaml" && "$FORCE" == "false" ]]; then
-#  warn "agentbridge_tools.yaml already exists: $PI_AGENT_DIR/agentbridge_tools.yaml"
-#  warn "Use --force to overwrite, or merge manually."
-#else
-#  cp "$TEMPLATE_DIR/agentbridge_tools.yaml" "$PI_AGENT_DIR/agentbridge_tools.yaml" 2>/dev/null || warn "Failed to copy agentbridge_tools.yaml"
-#  ok "AgentBridge tools configuration installed"
-#fi
-
-
 
 # ============================================================================
 # Install Extensions
@@ -591,6 +611,15 @@ if [[ -d "$EXTENSIONS_SRC" ]]; then
       log "Copying $ext_dir to $EXTENSIONS_DIR/$ext_name"
       cp -r "$ext_dir" "$EXTENSIONS_DIR/$ext_name"
       ok "Extension: $ext_name"
+    done
+    
+    # Copy standalone .ts files at root level (shared modules like routing-logger)
+    for ext_file in "$EXTENSIONS_SRC"/*.ts; do
+      [[ -f "$ext_file" ]] || continue
+      file_name="$(basename "$ext_file")"
+      log "Copying shared module $file_name to $EXTENSIONS_DIR/$file_name"
+      cp "$ext_file" "$EXTENSIONS_DIR/$file_name"
+      ok "Shared module: $file_name"
     done
   fi
 else

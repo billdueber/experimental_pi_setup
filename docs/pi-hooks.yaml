@@ -1,0 +1,498 @@
+# Pi.dev Extension Hooks Reference
+# Machine-readable specification of all hooks/events available in pi.dev extensions
+
+hooks:
+  # Project Trust Event
+  - name: project_trust
+    type: startup
+    description: Fired before pi decides whether to trust a project with dynamic configs (.pi or .agents/skills). Only user/global extensions and CLI -e extensions participate; project-local extensions are not loaded until after trust is resolved.
+    event:
+      type: "project_trust"
+      cwd: string
+    context:
+      cwd: string
+      mode: string
+      hasUI: boolean
+      ui: object
+    result:
+      trusted: enum("yes", "no", "undecided")
+      remember: boolean
+    blocking: false
+
+  # Resource Discovery Event
+  - name: resources_discover
+    type: startup
+    description: Fired after session_start to allow extensions to provide additional resource paths (skills, prompts, themes).
+    event:
+      type: "resources_discover"
+      cwd: string
+      reason: enum("startup", "reload")
+    context: ExtensionContext
+    result:
+      skillPaths: array
+      promptPaths: array
+      themePaths: array
+    blocking: false
+
+  # Session Events
+  - name: session_start
+    type: session
+    description: Fired when a session is started, loaded, or reloaded.
+    event:
+      type: "session_start"
+      reason: enum("startup", "reload", "new", "resume", "fork")
+      previousSessionFile: string?
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: session_before_switch
+    type: session
+    description: Fired before starting a new session (/new) or switching sessions (/resume). Can be cancelled.
+    event:
+      type: "session_before_switch"
+      reason: enum("new", "resume")
+      targetSessionFile: string?
+    context: ExtensionContext
+    result:
+      cancel: boolean
+    blocking: true
+
+  - name: session_before_fork
+    type: session
+    description: Fired when forking via /fork or cloning via /clone. Can be cancelled.
+    event:
+      type: "session_before_fork"
+      entryId: string
+      position: enum("before", "at")
+    context: ExtensionContext
+    result:
+      cancel: boolean
+      skipConversationRestore: boolean?
+    blocking: true
+
+  - name: session_before_compact
+    type: session
+    description: Fired on compaction. Can cancel or customize.
+    event:
+      type: "session_before_compact"
+      preparation: object
+      branchEntries: array
+      customInstructions: string?
+      signal: AbortSignal
+    context: ExtensionContext
+    result:
+      cancel: boolean
+      compaction: object?
+    blocking: true
+
+  - name: session_compact
+    type: session
+    description: Fired after context compaction.
+    event:
+      type: "session_compact"
+      compactionEntry: object
+      fromExtension: boolean
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: session_before_tree
+    type: session
+    description: Fired on /tree navigation. Can be cancelled or customized.
+    event:
+      type: "session_before_tree"
+      preparation: TreePreparation
+      signal: AbortSignal
+    context: ExtensionContext
+    result:
+      cancel: boolean
+      summary: object?
+      customInstructions: string?
+      replaceInstructions: boolean?
+      label: string?
+    blocking: true
+
+  - name: session_tree
+    type: session
+    description: Fired after navigating in the session tree.
+    event:
+      type: "session_tree"
+      newLeafId: string?
+      oldLeafId: string?
+      summaryEntry: object?
+      fromExtension: boolean?
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: session_shutdown
+    type: session
+    description: Fired before an extension runtime is torn down due to quit, reload, or session replacement.
+    event:
+      type: "session_shutdown"
+      reason: enum("quit", "reload", "new", "resume", "fork")
+      targetSessionFile: string?
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  # Agent Events
+  - name: context
+    type: agent
+    description: Fired before each LLM call. Can modify messages.
+    event:
+      type: "context"
+      messages: array
+    context: ExtensionContext
+    result:
+      messages: AgentMessage[]?
+    blocking: false
+
+  - name: before_provider_request
+    type: agent
+    description: Fired after the provider-specific payload is built, right before the request is sent. Can replace the payload.
+    event:
+      type: "before_provider_request"
+      payload: unknown
+    context: ExtensionContext
+    result: unknown
+    blocking: false
+
+  - name: after_provider_response
+    type: agent
+    description: Fired after an HTTP response is received and before its stream body is consumed.
+    event:
+      type: "after_provider_response"
+      status: integer
+      headers: object
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: before_agent_start
+    type: agent
+    description: Fired after user submits prompt, before agent loop. Can inject a message and/or modify the system prompt.
+    event:
+      type: "before_agent_start"
+      prompt: string
+      images: array?
+      systemPrompt: string
+      systemPromptOptions: BuildSystemPromptOptions
+    context: ExtensionContext
+    result:
+      message: object?
+      systemPrompt: string?
+    blocking: false
+
+  - name: agent_start
+    type: agent
+    description: Fired once per user prompt, when agent loop starts.
+    event:
+      type: "agent_start"
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: agent_end
+    type: agent
+    description: Fired once per user prompt, when agent loop ends.
+    event:
+      type: "agent_end"
+      messages: AgentMessage[]
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: turn_start
+    type: agent
+    description: Fired at the start of each turn (one LLM response + tool calls).
+    event:
+      type: "turn_start"
+      turnIndex: integer
+      timestamp: integer
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: turn_end
+    type: agent
+    description: Fired at the end of each turn.
+    event:
+      type: "turn_end"
+      turnIndex: integer
+      message: AgentMessage
+      toolResults: ToolResultMessage[]
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: message_start
+    type: agent
+    description: Fired when a message starts (user, assistant, or toolResult).
+    event:
+      type: "message_start"
+      message: AgentMessage
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: message_update
+    type: agent
+    description: Fired during assistant message streaming with token-by-token updates.
+    event:
+      type: "message_update"
+      message: AgentMessage
+      assistantMessageEvent: object
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: message_end
+    type: agent
+    description: Fired when a message ends. Can replace the finalized message.
+    event:
+      type: "message_end"
+      message: AgentMessage
+    context: ExtensionContext
+    result:
+      message: AgentMessage?
+    blocking: false
+
+  - name: tool_execution_start
+    type: tool
+    description: Fired when a tool starts executing.
+    event:
+      type: "tool_execution_start"
+      toolCallId: string
+      toolName: string
+      args: any
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: tool_execution_update
+    type: tool
+    description: Fired during tool execution with partial/streaming output.
+    event:
+      type: "tool_execution_update"
+      toolCallId: string
+      toolName: string
+      args: any
+      partialResult: any
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: tool_execution_end
+    type: tool
+    description: Fired when a tool finishes executing.
+    event:
+      type: "tool_execution_end"
+      toolCallId: string
+      toolName: string
+      result: any
+      isError: boolean
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  # Model Events
+  - name: model_select
+    type: model
+    description: Fired when a new model is selected via /model command, model cycling (Ctrl+P), or session restore.
+    event:
+      type: "model_select"
+      model: Model
+      previousModel: Model?
+      source: enum("set", "cycle", "restore")
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  - name: thinking_level_select
+    type: model
+    description: Fired when a new thinking level is selected. Notification-only; handler return values are ignored.
+    event:
+      type: "thinking_level_select"
+      level: ThinkingLevel
+      previousLevel: ThinkingLevel
+    context: ExtensionContext
+    result: void
+    blocking: false
+
+  # User Bash Event
+  - name: user_bash
+    type: input
+    description: Fired when user executes a bash command via ! or !! prefix. Can intercept.
+    event:
+      type: "user_bash"
+      command: string
+      excludeFromContext: boolean
+      cwd: string
+    context: ExtensionContext
+    result:
+      operations: BashOperations?
+      result: BashResult?
+    blocking: false
+
+  # Input Event
+  - name: input
+    type: input
+    description: Fired when user input is received, after extension commands are checked but before skill/template expansion.
+    event:
+      type: "input"
+      text: string
+      images: array?
+      source: enum("interactive", "rpc", "extension")
+      streamingBehavior: enum("steer", "followUp")?
+    context: ExtensionContext
+    result:
+      action: "continue" | "transform" | "handled"
+      text: string?
+      images: array?
+    blocking: true
+
+  # Tool Call Event
+  - name: tool_call
+    type: tool
+    description: Fired after tool_execution_start, before the tool executes. Can block or mutate arguments.
+    event:
+      type: "tool_call"
+      toolCallId: string
+      toolName: string
+      input: object
+    context: ExtensionContext
+    result:
+      block: boolean
+      reason: string?
+    blocking: true
+    note: "event.input is mutable. Mutations affect actual tool execution and are visible to later handlers."
+
+  # Tool Result Event
+  - name: tool_result
+    type: tool
+    description: Fired after tool execution finishes and before tool_execution_end plus final tool result message events are emitted. Can modify result.
+    event:
+      type: "tool_result"
+      toolCallId: string
+      toolName: string
+      input: object
+      content: array
+      details: any
+      isError: boolean
+    context: ExtensionContext
+    result:
+      content: array?
+      details: any?
+      isError: boolean?
+    blocking: false
+    note: "Handlers chain like middleware; each sees the latest result after previous handler changes."
+
+# Hook Semantics
+semantics:
+  observation:
+    description: "observe() sees all events, read-only, return ignored. Uses on(type, handler) internally but returns void."
+    method: "hooks.observe(handler) returns () => void unsubscribe"
+  on:
+    description: "on(type, handler) participates in that event's semantics. Return values affect event processing."
+    method: "hooks.on(type, handler) returns () => void unsubscribe"
+  emit:
+    description: "emit(event) is the only thing AgentHarness calls. Handlers run in registration order."
+    blocking_behavior:
+      - "context: sequential transform, early exit on block"
+      - "before_provider_request: sequential transform, first non-undefined wins"
+      - "before_agent_start: collect injected messages, chain system prompt"
+      - "tool_call: sequential, early exit on block"
+      - "tool_result: sequential patch accumulation"
+      - "session_before_*: sequential, early exit on cancel"
+      - "default: observation only"
+
+# Extension API
+api:
+  on:
+    description: "Subscribe to events. Receives (event, ctx) where ctx is ExtensionContext."
+    signature: "on(event: string, handler: ExtensionHandler<Event, Result> | ExtensionHandler<Event, void>): void"
+  registerTool:
+    description: "Register a custom tool callable by the LLM."
+    signature: "registerTool<T, D, S>(definition: ToolDefinition<T, D, S>): void"
+  registerCommand:
+    description: "Register a custom command (e.g., /mycommand)."
+    signature: "registerCommand(name: string, options: Omit<RegisteredCommand, 'name' | 'sourceInfo'>): void"
+  registerShortcut:
+    description: "Register a keyboard shortcut."
+    signature: "registerShortcut(shortcut: KeyId, options: { description?: string; handler: (ctx: ExtensionContext) => void | Promise<void> }): void"
+  registerFlag:
+    description: "Register a CLI flag."
+    signature: "registerFlag(name: string, options: { description?: string; type: 'boolean' | 'string'; default?: boolean | string }): void"
+  registerMessageRenderer:
+    description: "Register a custom TUI renderer for messages with your customType."
+    signature: "registerMessageRenderer<T>(customType: string, renderer: MessageRenderer<T>): void"
+  sendMessage:
+    description: "Inject a custom message into the session."
+    signature: "sendMessage<T>(message: Pick<CustomMessage, 'customType' | 'content' | 'display' | 'details'>, options?: { triggerTurn?: boolean; deliverAs?: 'steer' | 'followUp' | 'nextTurn' }): void"
+  sendUserMessage:
+    description: "Send a user message to the agent (triggers a turn)."
+    signature: "sendUserMessage(content: string | array, options?: { deliverAs?: 'steer' | 'followUp' }): void"
+  appendEntry:
+    description: "Persist extension state (not sent to LLM)."
+    signature: "appendEntry<T>(customType: string, data?: T): void"
+  setSessionName:
+    description: "Set the session display name."
+    signature: "setSessionName(name: string): void"
+  setLabel:
+    signature: "setLabel(entryId: string, label: string | undefined): void"
+  exec:
+    description: "Execute a shell command."
+    signature: "exec(command: string, args: string[], options?: ExecOptions): Promise<ExecResult>"
+  getActiveTools:
+    signature: "getActiveTools(): string[]"
+  getAllTools:
+    signature: "getAllTools(): ToolInfo[]"
+  setActiveTools:
+    signature: "setActiveTools(toolNames: string[]): void"
+  getFlag:
+    signature: "getFlag(name: string): boolean | string | undefined"
+  setModel:
+    signature: "setModel(model: Model): Promise<boolean>"
+  getThinkingLevel:
+    signature: "getThinkingLevel(): ThinkingLevel"
+  setThinkingLevel:
+    signature: "setThinkingLevel(level: ThinkingLevel): void"
+  registerProvider:
+    signature: "registerProvider(name: string, config: ProviderConfig): void"
+  unregisterProvider:
+    signature: "unregisterProvider(name: string): void"
+
+# Context Objects
+contexts:
+  ExtensionContext:
+    description: "Context passed to extension event handlers."
+    properties:
+      ui: ExtensionUIContext
+      mode: enum("tui", "rpc", "json", "print")
+      hasUI: boolean
+      cwd: string
+      sessionManager: ReadonlySessionManager
+      modelRegistry: ModelRegistry
+      model: Model
+      signal: AbortSignal
+      isIdle: function
+      abort: function
+      hasPendingMessages: function
+      shutdown: function
+      getContextUsage: function
+      compact: function
+      getSystemPrompt: function
+      isProjectTrusted: function
+
+  ExtensionCommandContext:
+    description: "Extended context for command handlers. Adds session control methods."
+    extends: ExtensionContext
+    properties:
+      waitForIdle: function
+      newSession: function
+      fork: function
+      navigateTree: function
+      switchSession: function
+      reload: function

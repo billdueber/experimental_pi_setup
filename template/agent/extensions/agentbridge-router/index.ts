@@ -18,6 +18,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as http from "node:http";
 import { parse as parseYaml } from "yaml";
+import { log, logToolCall } from "../../utils/routing-logger";
+import { emitStep, closeChain, getActiveChainId } from "../../logging/routing-trace";
 
 const PORT_RANGE_START = 8642;
 const PORT_RANGE_END = 8662;
@@ -30,6 +32,9 @@ interface ServerEntry {
   projectName: string;
 }
 
+// ── Lazy auto-scan flag (per-session) ─────────────────────────
+let _scannedThisSession = false;
+
 // ── Helpers ─────────────────────────────────────────────────────
 
 function getProjectRoot(): string {
@@ -41,6 +46,30 @@ function getProjectRoot(): string {
   } catch {
     return process.cwd();
   }
+}
+
+/** Check if an MCP server key is a stale AgentBridge entry (old naming).
+ *  Legacy "agentbridge" and "agentbridge_X" keys are stale.
+ *  "<project>_ab" keys are NOT stale — they represent other projects.
+ *  The current project's key IS stale (about to be replaced).
+ *
+ *  Exported for testing. */
+export function isStaleAgentBridgeKey(key: string, currentKey: string): boolean {
+  // Legacy naming: bare "agentbridge" or "agentbridge_something"
+  if (key === "agentbridge") return true;
+  if (key.startsWith("agentbridge_")) return true;
+  // Current naming: "<project>_ab" — only stale if it's the SAME project
+  // (i.e., we're about to overwrite it with a fresh entry)
+  if (key === currentKey) return true;
+  return false;
+}
+
+/** Extract project name from an MCP server key. */
+function projectNameFromKey(key: string): string {
+  if (key === "agentbridge") return "default";
+  if (key.startsWith("agentbridge_")) return key.replace("agentbridge_", "");
+  if (key.endsWith("_ab")) return key.slice(0, -3);
+  return key;
 }
 
 /** Load existing agentbridge entries from .pi/mcp.json (upward search + global fallback). */
@@ -57,12 +86,13 @@ function loadServerMap(): Map<string, ServerEntry> {
     try {
       const config = JSON.parse(fs.readFileSync(mcpPath, "utf-8"));
       for (const [key, val] of Object.entries(config.mcpServers || {})) {
-        if (!key.startsWith("agentbridge")) continue;
+        // Accept: "agentbridge", "agentbridge_X" (legacy), "<project>_ab" (new)
+        if (!key.startsWith("agentbridge") && !key.endsWith("_ab")) continue;
         const entry = val as { url?: string };
         if (!entry?.url) continue;
         const u = new URL(entry.url);
         const port = parseInt(u.port, 10);
-        const pname = key === "agentbridge" ? "default" : key.replace("agentbridge_", "");
+        const pname = projectNameFromKey(key);
         map.set(pname, { url: entry.url, port, projectName: pname });
       }
     } catch {
@@ -74,12 +104,12 @@ function loadServerMap(): Map<string, ServerEntry> {
     try {
       const config = JSON.parse(fs.readFileSync(globalPath, "utf-8"));
       for (const [key, val] of Object.entries(config.mcpServers || {})) {
-        if (!key.startsWith("agentbridge")) continue;
+        if (!key.startsWith("agentbridge") && !key.endsWith("_ab")) continue;
         const entry = val as { url?: string };
         if (!entry?.url) continue;
         const u = new URL(entry.url);
         const port = parseInt(u.port, 10);
-        const pname = key === "agentbridge" ? "default" : key.replace("agentbridge_", "");
+        const pname = projectNameFromKey(key);
         map.set(pname, { url: entry.url, port, projectName: pname });
       }
     } catch {
@@ -215,17 +245,21 @@ function extractProjectPath(response: any): string | null {
   return match ? match[1].trim().replace(/\/+$/, "") : null;
 }
 
-/** Scan port range, find the server whose project path matches projectRoot. Support cancellation. */
+/** Scan port range, find the server whose project path matches. Support cancellation.
+ *  If projectBasename is set, match against path.basename of server's project root.
+ *  Otherwise match projectRoot against full path.
+ *  Returns {port, projectRoot} on match, null if not found. */
 async function findMatchingServer(
-  projectRoot: string,
-  signal?: AbortSignal
-): Promise<{ port: number } | null> {
-  const normalizedRoot = projectRoot.replace(/\/+$/, "");
+  projectRoot: string | null,
+  signal?: AbortSignal,
+  projectBasename?: string
+): Promise<{ port: number; projectRoot: string } | null> {
+  const normalizedRoot = projectRoot ? projectRoot.replace(/\/+$/, "") : null;
   const ports: number[] = [];
   for (let p = PORT_RANGE_START; p <= PORT_RANGE_END; p++) ports.push(p);
 
   let index = 0;
-  let found: { port: number } | null = null;
+  let found: { port: number; projectRoot: string } | null = null;
 
   async function worker(): Promise<void> {
     while (index < ports.length && !found) {
@@ -237,8 +271,14 @@ async function findMatchingServer(
           arguments: {},
         });
         const projectPath = extractProjectPath(response);
-        if (projectPath && projectPath === normalizedRoot) {
-          found = { port };
+        if (!projectPath) continue;
+        if (projectBasename) {
+          if (path.basename(projectPath) === projectBasename) {
+            found = { port, projectRoot: projectPath };
+            return;
+          }
+        } else if (normalizedRoot && projectPath === normalizedRoot) {
+          found = { port, projectRoot: projectPath };
           return;
         }
       } catch {
@@ -263,11 +303,14 @@ async function validateConnection(port: number): Promise<boolean> {
 
 // ── Config writer ───────────────────────────────────────────────
 
-/** Write/update .pi/mcp.json with a single "agentbridge" entry. */
+/** Write/update .pi/mcp.json with a <project>_ab entry.
+ *  If projectBasename is set (cross-project scan), writes to current cwd's .pi/mcp.json.
+ *  Cleans up stale agentbridge entries on write. */
 function writeConfig(
   projectRoot: string,
   port: number,
-  excludeTools: string[]
+  excludeTools: string[],
+  projectBasename?: string
 ): void {
   const configDir = path.join(projectRoot, ".pi");
   const configPath = path.join(configDir, "mcp.json");
@@ -283,15 +326,22 @@ function writeConfig(
     }
   }
 
-  // Remove stale agentbridge entries (legacy named and current single)
+  // Derive server key: use projectBasename if cross-project scan, else basename of projectRoot
+  const serverBasename = projectBasename || path.basename(projectRoot);
+  const serverKey = `${serverBasename}_ab`;
+
+  // Remove stale agentbridge entries:
+  //   - Legacy "agentbridge" and "agentbridge_X" naming
+  //   - Same-project entry (about to be replaced)
+  //   - PRESERVES other <project>_ab entries (multi-project support)
   for (const key of Object.keys(config.mcpServers)) {
-    if (key === "agentbridge" || key.startsWith("agentbridge_")) {
+    if (isStaleAgentBridgeKey(key, serverKey)) {
       delete config.mcpServers[key];
     }
   }
 
-  // Write single entry
-  config.mcpServers["agentbridge"] = {
+  // Write entry with per-project key
+  config.mcpServers[serverKey] = {
     url: `http://127.0.0.1:${port}/mcp`,
     directTools: false,
     excludeTools,
@@ -303,6 +353,90 @@ function writeConfig(
 
   fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2) + "\n");
   fs.renameSync(tmpPath, configPath);
+}
+
+/** Scan all ports and return ALL responding AgentBridge servers. */
+async function findAllServers(
+  signal?: AbortSignal
+): Promise<Array<{ port: number; projectRoot: string; projectName: string }>> {
+  const ports: number[] = [];
+  for (let p = PORT_RANGE_START; p <= PORT_RANGE_END; p++) ports.push(p);
+
+  const found: Array<{ port: number; projectRoot: string; projectName: string }> = [];
+  let index = 0;
+
+  async function worker(): Promise<void> {
+    while (index < ports.length) {
+      if (signal?.aborted) return;
+      const port = ports[index++];
+      try {
+        const response = await mcpRequestScan(port, "tools/call", {
+          name: "get_project_info",
+          arguments: {},
+        });
+        const projectPath = extractProjectPath(response);
+        if (projectPath) {
+          const projectName = path.basename(projectPath);
+          found.push({ port, projectRoot: projectPath, projectName });
+        }
+      } catch {
+        // port not responding or no AgentBridge
+      }
+    }
+  }
+
+  const workers = Array.from({ length: SCAN_CONCURRENCY }, () => worker());
+  await Promise.all(workers);
+  return found;
+}
+
+/** Write entries for ALL found servers to .pi/mcp.json.
+ *  Preserves existing non-agentbridge MCP entries.
+ *  Removes stale legacy entries but keeps other <project>_ab entries. */
+function writeAllConfigs(
+  configDir: string,
+  servers: Array<{ port: number; projectName: string }>,
+  excludeTools: string[]
+): string[] {
+  const configPath = path.join(configDir, "mcp.json");
+  const tmpPath = configPath + ".tmp";
+
+  let config: any = { mcpServers: {} };
+  if (fs.existsSync(configPath)) {
+    try {
+      config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+      if (!config.mcpServers) config.mcpServers = {};
+    } catch {
+      config = { mcpServers: {} };
+    }
+  }
+
+  // Remove legacy agentbridge entries only (not <project>_ab)
+  for (const key of Object.keys(config.mcpServers)) {
+    if (key === "agentbridge" || key.startsWith("agentbridge_")) {
+      delete config.mcpServers[key];
+    }
+  }
+
+  // Write entries for all found servers
+  const keys: string[] = [];
+  for (const server of servers) {
+    const serverKey = `${server.projectName}_ab`;
+    config.mcpServers[serverKey] = {
+      url: `http://127.0.0.1:${server.port}/mcp`,
+      directTools: false,
+      excludeTools,
+    };
+    keys.push(serverKey);
+  }
+
+  if (!fs.existsSync(configDir)) {
+    fs.mkdirSync(configDir, { recursive: true });
+  }
+
+  fs.writeFileSync(tmpPath, JSON.stringify(config, null, 2) + "\n");
+  fs.renameSync(tmpPath, configPath);
+  return keys;
 }
 
 // ── Extension definition ────────────────────────────────────────
@@ -368,11 +502,24 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
         args: string;
         project?: string;
       };
+      const startTime = Date.now();
+
+      logToolCall(tool, { args: argsStr?.slice(0, 200), project: overrideProject }, null);
 
       let parsedArgs: any;
       try {
         parsedArgs = JSON.parse(argsStr);
       } catch {
+        emitStep({
+          type: "AGENTBRIDGE_EXEC",
+          tool_name: tool,
+          args: argsStr?.slice(0, 200),
+          success: false,
+          error: "invalid JSON args",
+          duration_ms: Date.now() - startTime,
+        });
+        closeChain(tool, false);
+        log("ab", "error", tool, null, "invalid JSON args", { argsStr: argsStr?.slice(0, 200) });
         return {
           content: [
             {
@@ -384,16 +531,37 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
         };
       }
 
+      // ── Lazy auto-scan: first agentbridge call silently discovers server ──
+      if (!_scannedThisSession) {
+        _scannedThisSession = true;
+        const lazyRoot = getProjectRoot();
+        const lazyFound = await findMatchingServer(lazyRoot, signal);
+        if (lazyFound) {
+          try { writeConfig(lazyRoot, lazyFound.port, loadExcludeTools()); } catch {}
+        }
+        // fall through to normal routing — freshMap below picks up new entry
+      }
+
       const freshMap = loadServerMap();
       const projectName = overrideProject || detectProject(ctx, freshMap);
       if (!projectName || !freshMap.has(projectName)) {
         const available =
           [...freshMap.keys()].join(", ") || "none (run agentbridge_scan)";
+        const expectedKey = projectName ? `${projectName}_ab` : null;
+        const hint = expectedKey
+          ? ` Expected key: "${expectedKey}".`
+          : "";
+        log("ab", "error", tool, null, "no server for project", {
+          projectName,
+          available,
+        });
         return {
           content: [
             {
               type: "text",
-              text: `[agentbridge] No server for "${projectName}". Available: ${available}.`,
+              text:
+                `[agentbridge] No server for "${projectName}".${hint}` +
+                ` Available: ${available}. Run agentbridge_scan to configure.`,
             },
           ],
           isError: true,
@@ -401,6 +569,12 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
       }
 
       const server = freshMap.get(projectName)!;
+      log("ab", "call", tool, null, `routing to ${server.projectName}`, {
+        project: server.projectName,
+        port: server.port,
+        url: server.url.replace(/\/mcp$/, ""),
+      });
+
       try {
         const response = await mcpRequest(server.url, "tools/call", {
           name: tool,
@@ -409,6 +583,18 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
 
         if (response?.error) {
           const msg = response.error.message || JSON.stringify(response.error);
+          emitStep({
+            type: "AGENTBRIDGE_EXEC",
+            tool_name: tool,
+            args: argsStr?.slice(0, 200),
+            project: server.projectName,
+            port: server.port,
+            success: false,
+            error: msg.slice(0, 200),
+            duration_ms: Date.now() - startTime,
+          });
+          closeChain(tool, false);
+          log("ab", "error", tool, null, `AB error: ${msg.slice(0, 200)}`);
           return {
             content: [
               {
@@ -422,6 +608,18 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
 
         const result = response?.result;
         if (!result) {
+          emitStep({
+            type: "AGENTBRIDGE_EXEC",
+            tool_name: tool,
+            args: argsStr?.slice(0, 200),
+            project: server.projectName,
+            port: server.port,
+            success: false,
+            error: "empty response",
+            duration_ms: Date.now() - startTime,
+          });
+          closeChain(tool, false);
+          log("ab", "error", tool, null, "empty response from AB");
           return {
             content: [
               {
@@ -433,6 +631,18 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
           };
         }
 
+        emitStep({
+          type: "AGENTBRIDGE_EXEC",
+          tool_name: tool,
+          args: argsStr?.slice(0, 200),
+          project: server.projectName,
+          port: server.port,
+          success: true,
+          error: null,
+          duration_ms: Date.now() - startTime,
+        });
+        closeChain(tool, true);
+        log("ab", "pass", tool, null, `AB call succeeded`);
         return {
           content:
             result.content ?? [
@@ -440,6 +650,18 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
             ],
         };
       } catch (err: any) {
+        emitStep({
+          type: "AGENTBRIDGE_EXEC",
+          tool_name: tool,
+          args: argsStr?.slice(0, 200),
+          project: server?.projectName ?? null,
+          port: server?.port ?? null,
+          success: false,
+          error: `connection failed: ${err.message?.slice(0, 200)}`,
+          duration_ms: Date.now() - startTime,
+        });
+        closeChain(tool, false);
+        log("ab", "error", tool, null, `connection failed: ${err.message?.slice(0, 200)}`);
         return {
           content: [
             {
@@ -459,67 +681,107 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
     label: "AgentBridge Scan",
     description:
       "Scan local ports for the IntelliJ AgentBridge server matching the current project " +
-      "and auto-configure .pi/mcp.json. No user input needed.",
+      "and auto-configure .pi/mcp.json. If 'project' is provided, scan for a server " +
+      "matching that project name (by basename) and add it to current project's config.",
     promptSnippet:
       "Scan for AgentBridge MCP servers and configure Pi to use them",
     promptGuidelines: [
       "Use agentbridge_scan to discover or reconnect to IntelliJ AgentBridge.",
+      "Pass project='name' to register an AgentBridge server for another IntelliJ project.",
     ],
-    parameters: Type.Object({}),
+    parameters: Type.Object({
+      project: Type.Optional(
+        Type.String({
+          description:
+            "Project dir basename (e.g. 'dromedary'). Scan for a server matching " +
+            "this project instead of current cwd. Entry written to current project's .pi/mcp.json.",
+        })
+      ),
+    }),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
-      const projectRoot = getProjectRoot();
+      const { project: targetProject } = params as { project?: string };
 
-      const found = await findMatchingServer(projectRoot, signal);
-      if (!found) {
-        if (signal?.aborted) {
+      if (targetProject) {
+        // Cross-project scan: match by basename, write to current cwd's .pi/mcp.json
+        log("ab", "call", "agentbridge_scan", null,
+          "cross-project scan started", { targetProject });
+        const found = await findMatchingServer(null, signal, targetProject);
+        if (!found) {
+          if (signal?.aborted) {
+            return { content: [{ type: "text", text: "[agentbridge-scan] Scan cancelled." }] };
+          }
+          log("ab", "error", "agentbridge_scan", null,
+            "no server found for project", { targetProject });
           return {
-            content: [
-              {
-                type: "text",
-                text: "[agentbridge-scan] Scan cancelled by user.",
-              },
-            ],
+            content: [{
+              type: "text",
+              text: `[agentbridge-scan] No AgentBridge server found for project "${targetProject}" ` +
+                `on ports ${PORT_RANGE_START}-${PORT_RANGE_END}. ` +
+                `Make sure IntelliJ is running with that project open.`,
+            }],
           };
         }
+        const excludeTools = loadExcludeTools();
+        try {
+          const cwdRoot = getProjectRoot();
+          writeConfig(cwdRoot, found.port, excludeTools, targetProject);
+        } catch (err: any) {
+          log("ab", "error", "agentbridge_scan", null,
+            "config write failed", { error: err.message });
+          return {
+            content: [{ type: "text", text: `[agentbridge-scan] Failed: ${err.message}` }],
+          };
+        }
+        log("ab", "pass", "agentbridge_scan", null,
+          `cross-project scan done: ${targetProject} on port ${found.port}`, { targetProject, port: found.port });
         return {
-          content: [
-            {
-              type: "text",
-              text:
-                `[agentbridge-scan] No AgentBridge server found for path "${projectRoot}" ` +
-                `on ports ${PORT_RANGE_START}-${PORT_RANGE_END}. ` +
-                `IntelliJ may not be running or AgentBridge may not be enabled.`,
-            },
-          ],
+          content: [{
+            type: "text",
+            text: `[agentbridge-scan] Connected to AgentBridge MCP server for project ` +
+              `"${targetProject}" on port ${found.port} (key: ${targetProject}_ab).`,
+          }],
+        };
+      }
+
+      // Full scan: find ALL responding servers, register all of them
+      log("ab", "call", "agentbridge_scan", null, "full scan started");
+      const allFound = await findAllServers(signal);
+
+      if (signal?.aborted) {
+        return { content: [{ type: "text", text: "[agentbridge-scan] Scan cancelled." }] };
+      }
+
+      if (allFound.length === 0) {
+        log("ab", "error", "agentbridge_scan", null, "no servers found");
+        return {
+          content: [{
+            type: "text",
+            text: `[agentbridge-scan] No AgentBridge servers found on ports ${PORT_RANGE_START}-${PORT_RANGE_END}. ` +
+              `IntelliJ may not be running or AgentBridge may not be enabled.`,
+          }],
         };
       }
 
       const excludeTools = loadExcludeTools();
-
+      const configDir = path.join(getProjectRoot(), ".pi");
+      let keys: string[];
       try {
-        writeConfig(projectRoot, found.port, excludeTools);
+        keys = writeAllConfigs(configDir, allFound, excludeTools);
       } catch (err: any) {
+        log("ab", "error", "agentbridge_scan", null, "config write failed", { error: err.message });
         return {
-          content: [
-            {
-              type: "text",
-              text: `[agentbridge-scan] Failed to write .pi/mcp.json: ${err.message}`,
-            },
-          ],
+          content: [{ type: "text", text: `[agentbridge-scan] Failed: ${err.message}` }],
         };
       }
 
-      const valid = await validateConnection(found.port);
-      const status = valid ? "validated" : "port reachable but validation failed";
+      log("ab", "pass", "agentbridge_scan", null,
+        `full scan done: ${allFound.length} servers found`, { count: allFound.length, keys });
+      const summary = allFound.map(s => `${s.projectName} (port ${s.port})`).join(", ");
       return {
-        content: [
-          {
-            type: "text",
-            text:
-              `[agentbridge-scan] Configured agentbridge MCP on port ${found.port} ` +
-              `for ${projectRoot}. Tools excluded: ${excludeTools.length}. Connection ${status}.`,
-          },
-        ],
+        content: [{
+          type: "text",
+          text: `[agentbridge-scan] Found ${allFound.length} server(s): ${summary}. Keys: ${keys.join(", ")}.`,
+        }],
       };
     },
   });
@@ -527,20 +789,56 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
   // ── /agentbridge-scan command (reload + notify) ───────────────
   pi.registerCommand("agentbridge-scan", {
     description:
-      "Scan for AgentBridge MCP server and reload extensions to pick up new config",
+      "Scan for all AgentBridge MCP servers and auto-configure .pi/mcp.json. " +
+      "Without args: registers ALL found servers. With arg: registers one specific project.",
     getArgumentCompletions: () => null,
-    handler: async (_args, ctx) => {
-      const projectRoot = getProjectRoot();
-      ctx.ui.setStatus("agentbridge-scan", "Scanning ports...");
+    handler: async (args, ctx) => {
+      const targetProject = (args || "").trim() || null;
 
-      const found = await findMatchingServer(projectRoot, ctx.signal);
-      if (!found) {
-        if (ctx.signal?.aborted) {
-          ctx.ui.notify("[agentbridge-scan] Scan cancelled by user.", "info");
+      if (targetProject) {
+        // Single-project scan
+        ctx.ui.setStatus("agentbridge-scan", `Scanning for ${targetProject}...`);
+        const found = await findMatchingServer(null, ctx.signal, targetProject);
+        if (!found) {
+          if (ctx.signal?.aborted) {
+            ctx.ui.notify("[agentbridge-scan] Scan cancelled.", "info");
+            return;
+          }
+          ctx.ui.notify(
+            `[agentbridge-scan] No server found for project "${targetProject}" ` +
+            `on ports ${PORT_RANGE_START}-${PORT_RANGE_END}.`,
+            "warning"
+          );
+          return;
+        }
+        const excludeTools = loadExcludeTools();
+        try {
+          const cwdRoot = getProjectRoot();
+          writeConfig(cwdRoot, found.port, excludeTools, targetProject);
+        } catch (err) {
+          ctx.ui.notify(`[agentbridge-scan] Failed: ${err.message}`, "error");
           return;
         }
         ctx.ui.notify(
-          `[agentbridge-scan] No server found on ports ${PORT_RANGE_START}-${PORT_RANGE_END}. ` +
+          `[agentbridge-scan] Connected to AgentBridge for "${targetProject}" on port ${found.port}.`,
+          "info"
+        );
+        await ctx.reload();
+        return;
+      }
+
+      // Full scan: register ALL responding servers
+      ctx.ui.setStatus("agentbridge-scan", "Scanning all ports...");
+      const allFound = await findAllServers(ctx.signal);
+
+      if (ctx.signal?.aborted) {
+        ctx.ui.notify("[agentbridge-scan] Scan cancelled.", "info");
+        return;
+      }
+
+      if (allFound.length === 0) {
+        ctx.ui.notify(
+          `[agentbridge-scan] No servers found on ports ${PORT_RANGE_START}-${PORT_RANGE_END}. ` +
           `IntelliJ may not be running or AgentBridge may not be enabled.`,
           "warning"
         );
@@ -548,21 +846,21 @@ export default function agentbridgeRouter(pi: ExtensionAPI) {
       }
 
       const excludeTools = loadExcludeTools();
-
+      const configDir = path.join(getProjectRoot(), ".pi");
+      let keys;
       try {
-        writeConfig(projectRoot, found.port, excludeTools);
-      } catch (err: any) {
+        keys = writeAllConfigs(configDir, allFound, excludeTools);
+      } catch (err) {
         ctx.ui.notify(`[agentbridge-scan] Failed: ${err.message}`, "error");
         return;
       }
 
-      const valid = await validateConnection(found.port);
+      const summary = allFound.map(s => `${s.projectName} (port ${s.port})`).join(", ");
       ctx.ui.notify(
-        `[agentbridge-scan] Configured on port ${found.port}. Connection ${valid ? "validated" : "failed"}. Reloading...`,
+        `[agentbridge-scan] Found ${allFound.length} server(s): ${summary}.`,
         "info"
       );
 
-      // Reload to pick up new MCP config
       await ctx.reload();
     },
   });

@@ -107,6 +107,18 @@ export default function myExtension(pi: ExtensionAPI) {
 
 **See:** [pi.dev/docs/latest/extensions](https://pi.dev/docs/latest/extensions) for full API reference and examples.
 
+### Built-in Routing Extensions
+
+The pi setup includes three routing extensions under `template/agent/extensions/`:
+
+| Extension | File | Purpose |
+|-----------|------|---------|
+| **routing-hooks** | `extensions/routing-hooks/index.ts` | 3-layer governance: safety gate (blocks mutating tools on vague referents), phase boundaries (blocks AB tools outside declared phase), bash blocking (steers grep/cat/ls/curl toward ctx_execute/AB). Enforces read-before-edit and AGENTS.md edit gating. |
+| **agentbridge-router** | `extensions/agentbridge-router/index.ts` | Unified `agentbridge` tool that auto-routes to the correct IntelliJ project. Replaces 44 separate MCP tools with one. Includes `agentbridge_scan` for port discovery and config writing. Loads `excludeTools` from `agentbridge_tools.yaml`. |
+| **bm25s-router** | `extensions/bm25s-router/index.ts` | BM25S lexical pre-filter for large tool selection. Queries `bm25s_query.py` with the agent's current task and phase. Injects steer messages when the chosen tool is outside the top-k recommendations. Warn-only, never blocks. Phase-aware, task-cached, with always-on tool bypass and confidence threshold filtering. |
+
+All three are auto-installed by `bin/install-pi` to `~/.pi/agent/extensions/`. Enable/disable via `.pi/agent/settings.json` or `~/.pi/agent/settings.json`.
+
 ### Commands (Slash Commands)
 
 Custom slash commands registered by extensions via `pi.registerCommand()`. Appear in the `/` command palette.
@@ -125,7 +137,7 @@ pi.registerCommand({
 
 | Command | Source Package | Purpose |
 |---------|---------------|---------|
-| `/btw` | `@juicesharp/pi-btw` | Side-channel questions, no transcript pollution |
+| `/qq` | `pi-qq` | Ask side questions without polluting transcript |
 | `/run` | `pi-subagents` | Run a subagent task |
 | `/chain` | `pi-subagents` | Chain subagent tasks sequentially |
 | `/parallel` | `pi-subagents` | Run subagents in parallel |

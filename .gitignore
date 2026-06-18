@@ -1,14 +1,9 @@
-# setup/pi working files
-tmp/
+.agentbridge
+.pi
+old
+raw_research
+node_modules
+tmp
 .idea
 *.iml
-
-# extension runtime state
-extensions/.pi/
-
-# old layout (removed)
-# templates/
-# config/
-old
-node_modules
-raw_research
+package-lock.json

@@ -1,0 +1,9 @@
+{
+  "name": "classifier-router",
+  "version": "1.0.0",
+  "description": "BM25S-based tool pruning via setActiveTools",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "dependencies": {}
+}

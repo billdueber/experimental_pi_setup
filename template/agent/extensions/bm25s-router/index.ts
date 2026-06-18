@@ -108,6 +108,17 @@ const ALWAYS_ON_TOOLS: Set<string> = new Set([
   "agentbridge_scan",
 ]);
 
+// ── Shell arg escaping (prevent backtick/`$` injection in execSync) ──
+
+function escapeShellArg(s: string): string {
+  return s.replace(/["`$\\]/g, '\\$&');
+}
+
+/** Max task length for BM25S query. Tasks longer than this are likely
+ *  expanded skill/template content (e.g. SKILL.md replaces /understand).
+ *  Backtick-heavy content causes shell command substitution errors. */
+const MAX_TASK_LENGTH = 2000;
+
 // ── BM25S query ─────────────────────────────────────────────────
 
 interface Bm25sEntry {
@@ -174,7 +185,10 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntr
 
   const phaseArg = phase ? `--phase ${phase}` : "";
   const correctionsArg = hasCorrections() ? "--apply-corrections" : "";
-  const cmd = `python3 "${script}" "${task.replace(/"/g, '\\"')}" ${phaseArg} --k ${k} --scores --min-score ${MIN_SCORE} ${correctionsArg} 2>/dev/null`;
+  // Escape all shell-significant characters — backticks, `$`, `\`, and `"`
+  // are all interpreted by the shell in execSync even when double-quoted.
+  const escapedTask = escapeShellArg(task);
+  const cmd = `python3 "${script}" "${escapedTask}" ${phaseArg} --k ${k} --scores --min-score ${MIN_SCORE} ${correctionsArg} 2>/dev/null`;
   dbg("queryBM25S: running cmd:", cmd.slice(0, 200));
 
   try {
@@ -289,6 +303,16 @@ export default function bm25sRouter(pi: ExtensionAPI) {
         "task too short or generic, BM25S skipped", {
           taskLen: task?.length ?? 0,
         });
+      return;
+    }
+
+    // Skip BM25S when task is unreasonably long — likely expanded
+    // skill/template content with backtick-heavy code blocks that
+    // would cause shell command substitution errors via execSync.
+    if (task.length > MAX_TASK_LENGTH) {
+      totalQueriesSkipped++;
+      log("bm25s", "skip", tool, null,
+        `task too long (${task.length} chars), likely expanded skill/template, skipped`);
       return;
     }
 

@@ -94,6 +94,12 @@ const HIGH_CONFIDENCE = 0.85;
 /** Above this: prune to top-3 tools. */
 const MEDIUM_CONFIDENCE = 0.5;
 
+// ── Shell arg escaping (prevent backtick/`$` injection in execSync) ──
+
+function escapeShellArg(s: string): string {
+  return s.replace(/["`$\\]/g, '\\$&');
+}
+
 // ── BM25S query ─────────────────────────────────────────────────
 
 interface Bm25sEntry {
@@ -104,6 +110,12 @@ interface Bm25sEntry {
 
 const DEBUG = process.env.CLASSIFIER_DEBUG === "1" || process.env.DEBUG === "*";
 function dbg(...args: any[]) { if (DEBUG) console.error("[classifier-router]", ...args); }
+
+/** Max prompt length for BM25S classification. Prompts longer than this
+ *  are likely expanded skill/template content, not natural user queries.
+ *  Running BM25S on expanded content is both wasteful and dangerous
+ *  (backtick/`$` shell injection via execSync). */
+const MAX_PROMPT_LENGTH = 500;
 
 function scriptPath(): string {
   return path.join(os.homedir(), ".pi", "agent", "scripts", "tool_routing", "bm25s_query.py");
@@ -132,7 +144,10 @@ function queryBM25S(task: string, phase: Phase | null, k: number = 5): Bm25sEntr
 
   const phaseArg = phase ? `--phase ${phase}` : "";
   const correctionsArg = hasCorrections() ? "--apply-corrections" : "";
-  const cmd = `python3 "${script}" "${task.replace(/"/g, '\\"')}" ${phaseArg} --k ${k} --scores --min-score 0.3 ${correctionsArg} 2>/dev/null`;
+  // Escape all shell-significant characters — backticks, `$`, `\`, and `"`
+  // are all interpreted by the shell in execSync even when double-quoted.
+  const escapedTask = escapeShellArg(task);
+  const cmd = `python3 "${script}" "${escapedTask}" ${phaseArg} --k ${k} --scores --min-score 0.3 ${correctionsArg} 2>/dev/null`;
   dbg("queryBM25S: running cmd:", cmd.slice(0, 200));
 
   try {
@@ -224,6 +239,19 @@ export default function classifierRouter(pi: ExtensionAPI) {
 
       if (!userPrompt || userPrompt.length < 5) {
         dbg("before_agent_start: no user prompt, skipping");
+        totalSkipped++;
+        lastClassifierResult = null;
+        return;
+      }
+
+      // Skip BM25S for unreasonably long prompts — these are expanded
+      // skill/template content (e.g. /understand replaces the command with
+      // the full SKILL.md). Classifying on skill content is both useless
+      // (it's not a tool selection query) and dangerous (backtick code
+      // blocks cause shell injection via execSync).
+      if (userPrompt.length > MAX_PROMPT_LENGTH) {
+        dbg(`before_agent_start: prompt too long (${userPrompt.length} chars), ` +
+            `likely expanded skill/template, skipping BM25S`);
         totalSkipped++;
         lastClassifierResult = null;
         return;

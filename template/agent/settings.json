@@ -63,9 +63,6 @@
       "include_reasoning": true
     }
   },
-  "model": "qwen/qwen3-235b-a22b-2507",
-  "endpoint": "https://openrouter.ai/api/v1",
-  "provider": "openai",
-  "port": 1789,
-  "binary": ""
+  "lastChangelogVersion": "0.79.6",
+  "theme": "dark"
 }

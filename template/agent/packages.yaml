@@ -36,7 +36,7 @@
   url: https://github.com/juicesharp/rpiv-mono
   tui-only: false
   explanation: Registers a tool that can be used in both ACP and TUI. The tool's functionality is not dependent on TUI features, so it works in both environments.
-  enabled: true
+  enabled: false
 
 - name: "@pi-vault/pi-usage"
   description: Pi extension that displays aggregated usage statistics across all sessions
@@ -97,6 +97,18 @@
   enabled: true
 
 
+- name: pi-cache-optimizer
+  description: Token-efficient context optimization through intelligent caching and reuse strategies
+  url: https://pi.dev/packages/pi-cache-optimizer
+  tui-only: false
+  enabled: false
+
+- name: "@arnavpadwal/pi-skills-onboarding"
+  description: Analyze an entire project and produce a comprehensive context document covering architecture, dependencies, code structure, configuration, and development workflow
+  url: https://pi.dev/packages/@arnavpadwal/pi-skills-onboarding
+  tui-only: false
+  enabled: false
+
 - name: pi-lean-ctx
   description: Pi extension for lean context — aggressive pruning of non-essential transcript content to maximize effective context window
   url: https://github.com/yvgude/lean-ctx
@@ -105,11 +117,9 @@
   note: Have yet to figure out how to run in conjunction with context-mode without namespace conflicts until ctx_
 
 
-
-
 - name: "@vanillagreen/pi-qol"
-  description:
-    Quality-of-life extension for Pi: compact statusline, multiline input, session naming and search, scheduled prompts, notifications, and a permission gate
+  description: Quality-of-life extension for Pi. compact statusline, multiline input, session
+    naming and search, scheduled prompts, notifications, and a permission gate
   url: https://pi.dev/packages/@vanillagreen/pi-qol
   tui-only: true
   explanation: Registers slash commands (/search, /context, /handoff, /schedule, /rename) and features dependent on TUI chrome (statusline, notifications). Permission gate hooks bash commands but no standalone tools registered for ACP use.
@@ -120,7 +130,7 @@
   url: https://pi.dev/packages/@vanillagreen/pi-extension-manager?name=extension-manager
   tui-only: true
   explanation: Registers slash commands (/extensions, /extensions:settings, /extensions:enable) and a popup UI for browsing/enabling/disabling/updating/uninstalling packages. No standalone tools registered for ACP use.
-  enabled: true
+  enabled: false
 
 - name: pi-chrome
   description: Chrome browser automation extension for Pi — Chrome DevTools Protocol bridge with security-conscious permissions model
@@ -148,4 +158,10 @@
   url: https://pi.dev/packages/@neilurk12/pi-clean-footer?name=gh
   tui-only: true
   explanation: Registers /footer toggle and /footer refresh commands with footer status display. All features depend on TUI chrome (statusline, adaptive width tiers).
-  enabled: true
+  enabled: false
+
+- name: understand-anything
+  description: see URL
+  url: https://github.com/Egonex-AI/Understand-Anything
+  note: Must install by hand. Get repo, then `install.sh` from the repo root.
+  enabled: false

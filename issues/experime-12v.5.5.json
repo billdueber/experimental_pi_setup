@@ -3,13 +3,13 @@
   "blocked_by": [],
   "blocks": [],
   "created": "2026-06-22T01:52:22Z",
-  "description": "Materialize proposed ADR-006 from adr_proposals_1-13.md",
+  "description": "5-column YAML table: Intent, Preferred tool type, Preferred tool, no AB fallback, Never use",
   "id": "experime-12v.5.5",
   "labels": [],
   "parent": "experime-12v.5",
   "priority": 2,
   "status": "open",
-  "title": "Create ADR-006 from adr_proposals",
+  "title": "Create ADR-006: Intent-to-Tool Mapping Table",
   "type": "task",
-  "updated_at": "2026-06-22T01:52:48Z"
+  "updated_at": "2026-06-22T01:53:15Z"
 }

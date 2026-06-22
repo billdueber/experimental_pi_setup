@@ -3,7 +3,9 @@
   "blocked_by": [
     "experime-12v.6"
   ],
-  "blocks": [],
+  "blocks": [
+    "experime-12v.8"
+  ],
   "created": "2026-06-22T01:51:57Z",
   "description": "Add sqlite-vec for embedding storage, compute embeddings for intent+step+tool, re-rank results by embedding similarity",
   "id": "experime-12v.7",
@@ -13,5 +15,5 @@
   "status": "open",
   "title": "Phase 3: Embedding Layer with sqlite-vec",
   "type": "task",
-  "updated_at": "2026-06-22T01:51:59Z"
+  "updated_at": "2026-06-22T01:52:04Z"
 }

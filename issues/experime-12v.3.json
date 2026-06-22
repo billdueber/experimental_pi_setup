@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "experime-12v.6"
+  ],
   "created": "2026-06-22T01:49:13Z",
   "description": "Implement the SQL schema from tool-vetting.md: intention_tool_mappings table, FTS5 index, pending_mappings view",
   "id": "experime-12v.3",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Create corpus SQLite database with intention_tool_mappings schema",
   "type": "task",
-  "updated_at": "2026-06-22T01:51:38Z"
+  "updated_at": "2026-06-22T01:51:44Z"
 }

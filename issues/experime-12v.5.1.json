@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-06-22T01:52:17Z",
+  "description": "Materialize proposed ADR-002 from adr_proposals_1-13.md - classify user requests into 8 task types with default phase chains",
+  "id": "experime-12v.5.1",
+  "labels": [],
+  "parent": "experime-12v.5",
+  "priority": 2,
+  "status": "open",
+  "title": "Create ADR-002: Task Type Classification and Default Phase Chains",
+  "type": "task",
+  "updated_at": "2026-06-22T01:52:17Z"
+}

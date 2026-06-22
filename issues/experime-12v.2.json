@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-06-22T01:48:56Z",
+  "description": "Add enforcement layer that blocks tool_call events when declaration is missing or malformed",
+  "id": "experime-12v.2",
+  "labels": [],
+  "parent": "experime-12v",
+  "priority": 2,
+  "status": "open",
+  "title": "Block tool calls without valid Intent-To-Tool declaration",
+  "type": "task",
+  "updated_at": "2026-06-22T01:48:56Z"
+}

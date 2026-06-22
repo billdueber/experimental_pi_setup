@@ -4,7 +4,8 @@
   "blocks": [
     "experime-12v.1",
     "experime-12v.2",
-    "experime-12v.3"
+    "experime-12v.3",
+    "experime-12v.4"
   ],
   "created": "2026-06-22T01:49:39Z",
   "description": "Add FTS5 index for text search, show top 5 suggested tools based on BM25 matching against corpus",

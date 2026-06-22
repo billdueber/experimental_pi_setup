@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "experime-12v.6"
+  ],
   "blocks": [],
   "created": "2026-06-22T01:49:21Z",
   "description": "Show searchable select when intent-tool mismatch or no corpus match found - user can browse/override tool choices",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Build searchable tool picker UI",
   "type": "task",
-  "updated_at": "2026-06-22T01:49:21Z"
+  "updated_at": "2026-06-22T01:50:15Z"
 }

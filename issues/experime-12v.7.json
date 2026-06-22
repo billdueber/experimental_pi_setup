@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "experime-12v.6"
+  ],
   "blocks": [],
   "created": "2026-06-22T01:51:57Z",
   "description": "Add sqlite-vec for embedding storage, compute embeddings for intent+step+tool, re-rank results by embedding similarity",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Phase 3: Embedding Layer with sqlite-vec",
   "type": "task",
-  "updated_at": "2026-06-22T01:51:57Z"
+  "updated_at": "2026-06-22T01:51:59Z"
 }

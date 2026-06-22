@@ -3,13 +3,13 @@
   "blocked_by": [],
   "blocks": [],
   "created": "2026-06-22T01:52:22Z",
-  "description": "Materialize proposed ADR-003 from adr_proposals_1-13.md",
+  "description": "Resolve 'this X'/'that X' to {file,symbol,line} via cursor context and history before routing",
   "id": "experime-12v.5.2",
   "labels": [],
   "parent": "experime-12v.5",
   "priority": 2,
   "status": "open",
-  "title": "Create ADR-003 from adr_proposals",
+  "title": "Create ADR-003: Cursor-Aware Referent Resolution",
   "type": "task",
-  "updated_at": "2026-06-22T01:52:47Z"
+  "updated_at": "2026-06-22T01:53:15Z"
 }

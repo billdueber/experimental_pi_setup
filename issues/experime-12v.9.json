@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-06-22T01:52:08Z",
+  "description": "Build /tool-intents command for corpus review, accept/reject/tag mappings, export clean corpus",
+  "id": "experime-12v.9",
+  "labels": [],
+  "parent": "experime-12v",
+  "priority": 2,
+  "status": "open",
+  "title": "Phase 5: Batch Review UI and /tool-intents command",
+  "type": "task",
+  "updated_at": "2026-06-22T01:52:08Z"
+}

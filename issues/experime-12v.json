@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-06-22T01:48:46Z",
+  "description": "Implement Phase 1 of tool-vetting extension: parse declaration format and block tool calls without valid Intent-To-Tool declaration",
+  "id": "experime-12v",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Intent-To-Tool Declaration Enforcement",
+  "type": "epic",
+  "updated_at": "2026-06-22T01:48:46Z"
+}

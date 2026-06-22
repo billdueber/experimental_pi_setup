@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-06-22T01:48:49Z",
+  "description": "Parse Intent:, Steps:, Current-Step:, Tool:, Reason: fields from agent messages before tool_call event",
+  "id": "experime-12v.1",
+  "labels": [],
+  "parent": "experime-12v",
+  "priority": 2,
+  "status": "open",
+  "title": "Parse structured declaration format in routing-hooks extension",
+  "type": "task",
+  "updated_at": "2026-06-22T01:48:49Z"
+}

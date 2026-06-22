@@ -3,13 +3,13 @@
   "blocked_by": [],
   "blocks": [],
   "created": "2026-06-22T01:52:22Z",
-  "description": "Materialize proposed ADR-009 from adr_proposals_1-13.md",
+  "description": "BM25 narrows 40 AB tools to 3-5 candidates; pre-turn pruning + post-turn validation",
   "id": "experime-12v.5.8",
   "labels": [],
   "parent": "experime-12v.5",
   "priority": 2,
   "status": "open",
-  "title": "Create ADR-009 from adr_proposals",
+  "title": "Create ADR-009: BM25S Lexical Pre-Filter",
   "type": "task",
-  "updated_at": "2026-06-22T01:52:48Z"
+  "updated_at": "2026-06-22T01:53:15Z"
 }

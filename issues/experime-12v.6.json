@@ -4,7 +4,6 @@
     "experime-12v.1"
   ],
   "blocks": [
-    "experime-12v.3",
     "experime-12v.4"
   ],
   "created": "2026-06-22T01:49:39Z",
@@ -16,5 +15,5 @@
   "status": "open",
   "title": "Phase 2: BM25 Integration for tool suggestions",
   "type": "task",
-  "updated_at": "2026-06-22T01:51:37Z"
+  "updated_at": "2026-06-22T01:51:38Z"
 }

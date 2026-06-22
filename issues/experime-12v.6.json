@@ -2,7 +2,6 @@
   "assignee": "",
   "blocked_by": [],
   "blocks": [
-    "experime-12v.1",
     "experime-12v.2",
     "experime-12v.3",
     "experime-12v.4"
@@ -16,5 +15,5 @@
   "status": "open",
   "title": "Phase 2: BM25 Integration for tool suggestions",
   "type": "task",
-  "updated_at": "2026-06-22T01:50:15Z"
+  "updated_at": "2026-06-22T01:50:38Z"
 }

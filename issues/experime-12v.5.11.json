@@ -3,13 +3,13 @@
   "blocked_by": [],
   "blocks": [],
   "created": "2026-06-22T01:52:22Z",
-  "description": "Materialize proposed ADR-0012 from adr_proposals_1-13.md",
+  "description": "Session flag for AgentBridge availability; multi-project server entries per IDE project",
   "id": "experime-12v.5.11",
   "labels": [],
   "parent": "experime-12v.5",
   "priority": 2,
   "status": "open",
-  "title": "Create ADR-0012 from adr_proposals",
+  "title": "Create ADR-0012: IDE Availability Detection",
   "type": "task",
-  "updated_at": "2026-06-22T01:52:48Z"
+  "updated_at": "2026-06-22T01:53:15Z"
 }

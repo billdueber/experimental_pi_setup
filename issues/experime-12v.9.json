@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "experime-12v.8"
+  ],
   "blocks": [],
   "created": "2026-06-22T01:52:08Z",
   "description": "Build /tool-intents command for corpus review, accept/reject/tag mappings, export clean corpus",

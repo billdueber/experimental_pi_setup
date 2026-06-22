@@ -3,7 +3,9 @@
   "blocked_by": [
     "experime-12v.7"
   ],
-  "blocks": [],
+  "blocks": [
+    "experime-12v.9"
+  ],
   "created": "2026-06-22T01:52:04Z",
   "description": "Add configurable auto-apply threshold (default 0.85), confidence scoring with phase match bonus, untrusted calls to pending_mappings table",
   "id": "experime-12v.8",
@@ -13,5 +15,5 @@
   "status": "open",
   "title": "Phase 4: Auto-Suggestion with confidence threshold",
   "type": "task",
-  "updated_at": "2026-06-22T01:52:04Z"
+  "updated_at": "2026-06-22T01:52:08Z"
 }

@@ -9,7 +9,7 @@
   "parent": "experime-12v.5",
   "priority": 2,
   "status": "open",
-  "title": "Create ADR-000 from adr_proposals",
+  "title": "Create ADR-003 from adr_proposals",
   "type": "task",
-  "updated_at": "2026-06-22T01:52:43Z"
+  "updated_at": "2026-06-22T01:52:47Z"
 }

@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "experime-12v.6"
+  ],
   "blocks": [],
   "created": "2026-06-22T01:48:49Z",
   "description": "Parse Intent:, Steps:, Current-Step:, Tool:, Reason: fields from agent messages before tool_call event",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Parse structured declaration format in routing-hooks extension",
   "type": "task",
-  "updated_at": "2026-06-22T01:48:49Z"
+  "updated_at": "2026-06-22T01:49:43Z"
 }

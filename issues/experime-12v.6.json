@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "experime-12v.1"
+  ],
   "created": "2026-06-22T01:49:39Z",
   "description": "Add FTS5 index for text search, show top 5 suggested tools based on BM25 matching against corpus",
   "id": "experime-12v.6",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Phase 2: BM25 Integration for tool suggestions",
   "type": "task",
-  "updated_at": "2026-06-22T01:49:39Z"
+  "updated_at": "2026-06-22T01:49:43Z"
 }

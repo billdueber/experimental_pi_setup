@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-06-22T01:49:30Z",
+  "description": "Materialize proposed ADRs for Task Classification, Cursor Resolution, Safety Gate, Phase Controller, Intent-to-Tool Mapping, etc. into actual ADR files under plans/atr2/adrs/",
+  "id": "experime-12v.5",
+  "labels": [],
+  "parent": "experime-12v",
+  "priority": 2,
+  "status": "open",
+  "title": "Create ADR-002 through ADR-013 from adr_proposals",
+  "type": "task",
+  "updated_at": "2026-06-22T01:49:30Z"
+}
